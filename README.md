@@ -1,0 +1,40 @@
+# Weltenspringer
+
+Ein Lernspiel für den Browser: Mathematik der 4. Klasse Volksschule (Österreich) als Jump-and-Run ohne Gefahren. Gedacht für Tablets im Querformat.
+
+- Läuft ohne Konto und ohne Server. Der Spielstand bleibt auf dem Gerät.
+- Läuft nach dem ersten Laden auch offline.
+- Jede Aufgabe wird erzeugt und vor dem Anzeigen von einem unabhängigen Löser geprüft.
+- Kein Zeitdruck, kein Sterben. Wer hinunterfällt, wird von einer Wolke zurückgetragen.
+
+| Welt | Stoff | Eingabe |
+|---|---|---|
+| Tintenhöhle | schriftliches Rechnen, Fachbegriffe, Zahlenrätsel | Ziffernblöcke füllen die Kleckse |
+| Wolkenwelt | Zahlenstrahl, Runden auf Z, H, T, ZT, Stellenwert, Zahlwort, Nachbarzahlen, Vergleichen, Kopfrechnen | Sprung gegen die Wolke über der richtigen Zahl, sonst Ziffernblöcke |
+| Bauwelt | Längenmaße, Umfang, Umkehraufgaben, jeweils mit Sachaufgaben | Ziffernblöcke |
+| Marktwelt | Schlussrechnung, Sachaufgaben zu allen vier Grundrechnungsarten und zum Runden | Ziffernblöcke |
+
+## Entwickeln
+
+```
+npm install
+npm run dev          # Entwicklungsserver
+npm test             # Tests
+npm run build        # fertige Seite in dist/
+npm run build:datei  # alles in einer HTML-Datei, dist-datei/index.html
+```
+
+## Aufbau
+
+- `src/level.ts`: Aufbau der Welten. `src/physik.ts`: Bewegung, mit den Stellschrauben für das Sprunggefühl in `GEFUEHL`.
+- `src/raum.ts`: welche Aufgabe in welchem Raum liegt. `src/zeichnen.ts`: Aussehen der Welten.
+- `src/aufgaben-welt.ts`: Aufgaben für Wolkenwelt, Bauwelt und Marktwelt. `src/loeser-welt.ts`: ihr unabhängiger Löser, er liest nur den Text.
+- `src/kern/`: Aufgabengeneratoren, Löser und Kästchenraster aus dem Schwesterspiel Mathe-Fußball, unverändert übernommen.
+- Ein Test in `tests/raum.test.ts` prüft, dass die Pflichträume den ganzen Stoff abdecken, ohne den versteckten Raum.
+- Die Tests spielen jede Strecke mit der echten Physik durch und prüfen, dass Rechenraum, Tropfen und Sterne erreichbar sind.
+
+## Veröffentlichen
+
+Jeder Stand auf `main` wird getestet und über GitHub Pages veröffentlicht. Dafür einmal unter Settings > Pages als Quelle „GitHub Actions“ wählen.
+
+Schulmaterial, Fotos und persönliche Angaben gehören nicht in dieses öffentliche Repository.

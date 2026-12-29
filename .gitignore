@@ -1,0 +1,7 @@
+node_modules/
+dist/
+dist-datei/
+# Schulmaterial und persönliche Angaben gehören nicht in dieses öffentliche Repo
+stoff/
+*.HEIC
+*.heic
