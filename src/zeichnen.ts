@@ -1,5 +1,5 @@
 /** Zeichnet die Höhle auf die Leinwand. Alle Koordinaten in Kästchen. */
-import { BODEN, GEHEIM, HOEHE, RAUM_BREITE, TASTEN, TASTE_Y, TUER_OBEN, abschnittBei, type Level, type WeltId } from './level';
+import { BODEN, BONUS, BONUS_AB, GEHEIM, HOEHE, RAUM_BREITE, TASTEN, TASTE_Y, TUER_OBEN, abschnittBei, type Level, type WeltId } from './level';
 import { lage, type Figur } from './physik';
 
 type RGB = [number, number, number];
@@ -71,6 +71,8 @@ export interface Szene {
   stoss: number[]; gewackelt: number[]; funken: Funke[];
   jubel: boolean;
   kleidung: Kleidung;
+  /** Genug Sterne für die Bonusstrecke. */
+  bonusOffen: boolean;
 }
 /** Schmuck aus dem Laden. Leerer Text = gelber Mantel, kein Hut. */
 export interface Kleidung { farbe: string; hut: string }
@@ -140,7 +142,7 @@ export class Maler {
   private see(z: Szene, th: Thema, x0: number, x1: number) {
     const { c } = this, { l } = z;
     for (let x = x0; x <= x1; x++) {
-      if (x < 0 || x >= l.ende || l.karte[(HOEHE - 1) * l.breite + x] === 1) continue;
+      if (x < 0 || x >= l.breite || l.karte[(HOEHE - 1) * l.breite + x] === 1) continue;
       const welle = (q: number) => 11.65 + Math.sin(q * 1.7 + z.t * 2) * 0.09 + Math.sin(q * 0.9 - z.t * 1.3) * 0.06;
       const g = c.createLinearGradient(0, 11.6, 0, 13);
       g.addColorStop(0, th.see[0]); g.addColorStop(1, th.see[1]);
@@ -210,7 +212,7 @@ export class Maler {
 
   private raum(z: Szene, th: Thema, r: number, i: number) {
     const { c } = this, auf = z.geloest[i], aktiv = z.raum === i;
-    if (i !== GEHEIM) {
+    if (i < GEHEIM) {
       // Türwächter, zerfließt nach dem Lösen
       const k = auf === null ? 0 : Math.min(1, auf / 0.7);
       if (k < 1) {
@@ -305,6 +307,14 @@ export class Maler {
     if (da(l.tor.x)) strudel(c, l.tor.x, l.tor.y, t, z.geloest[GEHEIM] === null ? '#f5a30a' : '#9aa0b5');
     const r = l.raeume[GEHEIM];
     if (da(r + 2)) strudel(c, r + 1.9, BODEN, t, '#f5a30a');
+    // Bonusstrudel: grau, bis genug Sterne da sind
+    const bo = l.bonus, fertig = z.geloest[BONUS] !== null;
+    if (da(bo.tor.x)) {
+      strudel(c, bo.tor.x, bo.tor.y, t, z.bonusOffen && !fertig ? '#ffd21f' : '#9aa0b5');
+      c.fillStyle = TINTE; c.textAlign = 'center'; c.textBaseline = 'middle';
+      schrift(c, fertig ? 'Bonus geschafft' : z.bonusOffen ? 'Bonus' : `Bonus ab ${BONUS_AB} Sternen`, bo.tor.x, bo.tor.y - 2.5, 0.42, '800', 'Grandstander');
+    }
+    if (da(bo.zurueck.x)) strudel(c, bo.zurueck.x, BODEN, t, '#f5a30a');
     if (da(l.ziel)) this.zielfass(l.ziel, t, z.jubel, z.welt === 'tinte');
   }
 

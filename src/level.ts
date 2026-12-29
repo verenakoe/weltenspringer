@@ -27,16 +27,21 @@ export interface Level {
   /** Punkt, an dem man aus dem versteckten Raum wieder herauskommt. */
   torZurueck: Punkt;
   ziel: number;
-  /** Ende des Hauptwegs, dahinter liegt nur der versteckte Raum. */
+  /** Ende des Hauptwegs, dahinter liegen der versteckte Raum und die Bonusstrecke. */
   ende: number;
+  /** Bonusstrecke: Strudel vor dem Ziel, Ankunft, Ausdehnung und der Strudel zurück im Bonusraum. */
+  bonus: { tor: Punkt; start: Punkt; von: number; bis: number; zurueck: Punkt };
 }
 
 export const RAEUME = 6;
 export const GEHEIM = RAEUME;
 /** Zwei Aufgaben je Rechenraum, eine im versteckten Raum. */
-export const AUFGABEN = 2 * RAEUME + 1;
-export const aufgabenVon = (raum: number): number[] => (raum === GEHEIM ? [AUFGABEN - 1] : [2 * raum, 2 * raum + 1]);
-export const raumVon = (aufgabe: number): number => Math.min(GEHEIM, Math.floor(aufgabe / 2));
+/** Der Bonusraum am Ende der Bonusstrecke. Sie öffnet sich ab BONUS_AB Sternen in der laufenden Runde. */
+export const BONUS = RAEUME + 1;
+export const BONUS_AB = 12;
+export const AUFGABEN = 2 * RAEUME + 3;
+export const aufgabenVon = (raum: number): number[] => (raum === GEHEIM ? [2 * RAEUME] : raum === BONUS ? [2 * RAEUME + 1, 2 * RAEUME + 2] : [2 * raum, 2 * raum + 1]);
+export const raumVon = (aufgabe: number): number => (aufgabe > 2 * RAEUME ? BONUS : Math.min(GEHEIM, Math.floor(aufgabe / 2)));
 export const TASTEN = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'weg', 'ok'] as const;
 export type Taste = (typeof TASTEN)[number];
 export const TASTE_Y = 7.1;
@@ -47,6 +52,7 @@ class Bau {
   l: Omit<Level, 'breite' | 'karte'> = {
     fahrend: [], kleckse: [], tropfen: [], sterne: [], raeume: [], abschnitte: [],
     start: { x: 0, y: 0 }, tor: { x: 0, y: 0 }, torZurueck: { x: 0, y: 0 }, ziel: 0, ende: 0,
+    bonus: { tor: { x: 0, y: 0 }, start: { x: 0, y: 0 }, von: 0, bis: 0, zurueck: { x: 0, y: 0 } },
   };
   x0 = 0;
   neu(breite: number) {
@@ -239,7 +245,27 @@ const PLAENE: Record<WeltId, Strecke[]> = {
   ],
 };
 
-function baue(plan: Strecke[]): Level {
+/** Bonusstrecken: schwieriger zu springen, am Ende der Bonusraum. */
+const BONUS_PLAENE: Record<WeltId, Strecke> = {
+  tinte: [36, (b) => { // Stifttreppe und Lineal hoch oben
+    b.fest(0, 4); b.stift(7, 8, 9); b.stift(11, 12, 7); b.stift(15, 16, 5); b.lineal(18, 5, 3, 7, 0, 6); b.fest(29, 35);
+    b.tropfen([7, 7], [8, 7], [11, 5], [12, 5], [15, 3], [16, 3], [20, 3], [23, 3], [26, 3], [30, 8], [31, 9]);
+  }],
+  wolken: [36, (b) => { // Zwei Schafe hintereinander
+    b.fest(0, 4); b.stift(7, 8, 10); b.klecks(8, 10); b.stift(13, 14, 10); b.klecks(14, 10); b.fest(19, 20, 8); b.fest(24, 25, 9); b.fest(29, 35);
+    b.tropfen([10, 5], [11, 4], [12, 5], [16, 5], [17, 4], [18, 5], [19, 6], [20, 6], [24, 7], [25, 7], [27, 8]);
+  }],
+  bau: [36, (b) => { // Schmale Pfeiler
+    b.fest(0, 4); b.fest(7, 7, 10); b.fest(10, 10, 9); b.fest(13, 13, 8); b.fest(16, 16, 9); b.fest(19, 19, 10); b.lineal(21, 8, 3, 5, 0, 5); b.fest(29, 35);
+    b.tropfen([7, 8], [10, 7], [13, 6], [16, 7], [19, 8], [22, 6], [24, 6], [26, 6], [30, 9]);
+  }],
+  markt: [36, (b) => { // Fähre und Markisentreppe
+    b.fest(0, 4); b.lineal(5.5, 10, 3, 6, 0, 5); b.fest(15, 16, 9); b.stift(19, 21, 7); b.stift(24, 26, 5); b.fest(30, 35);
+    b.tropfen([8, 8], [11, 8], [15, 7], [16, 7], [19, 5], [20, 5], [21, 5], [24, 3], [25, 3], [26, 3], [28, 6]);
+  }],
+};
+
+function baue(plan: Strecke[], bonus: Strecke): Level {
   const b = new Bau();
   plan.forEach(([breite, f], i) => {
     b.neu(breite); b.l.abschnitte.push(b.x0); f(b);
@@ -248,7 +274,9 @@ function baue(plan: Strecke[]): Level {
   });
   b.neu(20); b.l.abschnitte.push(b.x0);
   b.fest(0, 19); b.fest(19, 19, 0);
-  b.tropfen([4, 9], [5, 8], [6, 9]);
+  b.tropfen([2, 9], [3, 8], [4, 9]);
+  // Der Bonusstrudel steht erhöht, damit niemand auf dem Weg zum Ziel hineinläuft
+  b.stift(6, 8, 8); b.l.bonus.tor = { x: b.x0 + 7.5, y: 8 };
   b.l.ziel = b.x0 + 12;
   b.l.ende = b.spalten.length;
   b.neu(8); b.fest(0, 7, 0);
@@ -256,13 +284,21 @@ function baue(plan: Strecke[]): Level {
   b.fest(0, 0, 0); // links ganz zu
   b.fest(RAUM_BREITE - 1, RAUM_BREITE - 1, 0);
   b.neu(8); b.fest(0, 7, 0);
+  // Bonusstrecke mit Bonusraum, rechts zu
+  b.neu(bonus[0]); b.l.abschnitte.push(b.x0); bonus[1](b);
+  b.l.bonus.von = b.x0; b.l.bonus.start = { x: b.x0 + 2, y: BODEN };
+  b.raum();
+  b.fest(RAUM_BREITE - 1, RAUM_BREITE - 1, 0);
+  b.l.bonus.zurueck = { x: b.x0 + RAUM_BREITE - 2.1, y: BODEN };
+  b.l.bonus.bis = b.spalten.length;
+  b.neu(8); b.fest(0, 7, 0);
 
   const breite = b.spalten.length, karte = new Uint8Array(breite * HOEHE);
   b.spalten.forEach((s, x) => s.forEach((v, y) => { karte[y * breite + x] = v; }));
   return { breite, karte, ...b.l };
 }
 
-export const LEVELS = Object.fromEntries(WELT_IDS.map((id) => [id, baue(PLAENE[id])])) as Record<WeltId, Level>;
+export const LEVELS = Object.fromEntries(WELT_IDS.map((id) => [id, baue(PLAENE[id], BONUS_PLAENE[id])])) as Record<WeltId, Level>;
 
 /** Blöcke eines Rechenraums: Ziffern oder Wolken zur Auswahl. */
 export interface Bloecke { x: number[]; b: number }
@@ -278,5 +314,6 @@ export const raumBei = (l: Level, x: number) => l.raeume.findIndex((r) => x > r 
 export function abschnittBei(l: Level, x: number): number {
   let k = 0;
   for (let i = 0; i < l.raeume.length; i++) if (x >= l.raeume[i]) k = i + 1;
-  return k;
+  // Versteckter Raum und Bonusstrecke teilen sich die letzte Farbe
+  return Math.min(k, GEHEIM + 1);
 }

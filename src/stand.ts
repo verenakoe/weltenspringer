@@ -86,7 +86,11 @@ function altInsBuch(b: Buch, welt: WeltId, l: AltLauf): Buch {
 export function lade(): Stand {
   try {
     let s = JSON.parse(localStorage.getItem(SCHLUESSEL) ?? 'null') as Stand | V2 | V1 | null;
-    if (s?.version === 3 && s.buch?.welten && s.laeufe && s.laden?.besitz) return s;
+    if (s?.version === 3 && s.buch?.welten && s.laeufe && s.laden?.besitz) {
+      // Läufe aus der Zeit vor der Bonusstrecke bekommen die zwei Bonusaufgaben dazu
+      for (const w of WELT_IDS) { const l = s.laeufe[w]; if (l) while (l.ergebnisse.length < AUFGABEN) l.ergebnisse.push(null); }
+      return s;
+    }
     if (s?.version === 1 && Array.isArray(s.lauf?.ergebnisse) && s.buch?.aufgaben) {
       const b = neuesBuch(), a = s.buch;
       Object.assign(b, { tropfen: a.tropfen, spruenge: a.spruenge, kaestchen: a.kaestchen, hopp: a.hopp, wolken: a.wolken, aufgaben: a.aufgaben });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { pruefe } from '../src/kern/core/loeser';
-import { GEHEIM, WELT_IDS, type Taste } from '../src/level';
+import { BONUS, GEHEIM, WELT_IDS, type Taste } from '../src/level';
 import { pruefeWelt } from '../src/loeser-welt';
 import { Rechnung, WELTEN, aufgabeFuer } from '../src/raum';
 
@@ -14,7 +14,7 @@ const FUSSBALL = /Zuschauer|Rücken|Transfer|Tor\b|Spiel|Stadion|Trikot|Fan|€/
 
 describe('Rechenräume', () => {
   for (const welt of WELT_IDS) it(`${welt}: 150 Durchgänge, vom Löser geprüft und mit den Blöcken lösbar`, () => {
-    for (let s = 1; s <= 90; s++) for (let k = 0; k <= GEHEIM; k++) for (const nr of k === GEHEIM ? [0] : [0, 1]) {
+    for (let s = 1; s <= 90; s++) for (let k = 0; k <= BONUS; k++) for (const nr of k === GEHEIM ? [0] : [0, 1]) {
       const ra = aufgabeFuer(welt, s, k, nr), a = ra.aufgabe;
       const text = a.text.join(' ');
       expect(text).not.toMatch(FUSSBALL);
@@ -58,7 +58,7 @@ describe('Rechenräume', () => {
     for (let s = 1; s <= 20; s++) expect(WELTEN.tinte.raeume.slice(0, 4).map((_, k) => aufgabeFuer('tinte', s, k).aufgabe.raster!.op)).toEqual(['add', 'sub', 'mul', 'div']);
   });
   it('die zweite Aufgabe im Raum ist nie dieselbe wie die erste', () => {
-    for (const welt of WELT_IDS) for (let s = 1; s <= 120; s++) for (let k = 0; k < GEHEIM; k++) {
+    for (const welt of WELT_IDS) for (let s = 1; s <= 120; s++) for (const k of [0, 1, 2, 3, 4, 5, BONUS]) {
       const a = aufgabeFuer(welt, s, k, 0).aufgabe, b = aufgabeFuer(welt, s, k, 1).aufgabe;
       expect(JSON.stringify([a.text, a.antwort, a.raster]), `${welt} ${s} ${k}`).not.toBe(JSON.stringify([b.text, b.antwort, b.raster]));
     }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LEVELS, RAEUME } from '../src/level';
+import { BONUS, LEVELS, RAEUME } from '../src/level';
 import { suche } from './suche';
 
 describe('Strecken der Welt tinte', () => {
@@ -9,6 +9,10 @@ describe('Strecken der Welt tinte', () => {
     const e = suche(L, k);
     if (e.tor) tor++;
     expect({ ziel: e.ziel, tropfen: e.fehlendeTropfen, sterne: e.fehlendeSterne }).toEqual({ ziel: true, tropfen: [], sterne: [] });
+  }, 60000);
+  it('Bonusstrecke: Bonusraum und alle Tropfen erreichbar', () => {
+    const e = suche(L, BONUS);
+    expect({ ziel: e.ziel, tropfen: e.fehlendeTropfen }).toEqual({ ziel: true, tropfen: [] });
   }, 60000);
   it('hat drei Sterne zum Erspringen und genau ein verstecktes Tor', () => {
     expect(L.sterne.length).toBe(3);

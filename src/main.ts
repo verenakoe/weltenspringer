@@ -8,7 +8,7 @@ import type { Aufgabe, Block } from './kern/core/typen';
 import { h, knopf, svg } from './kern/ui/dom';
 import { zeichneRaster } from './kern/ui/raster';
 import { GRUPPEN, WAREN, angebotAm, heute, kaufAufgabe, preisHeute, rabattVon, type Ware } from './laden';
-import { AUFGABEN, BODEN, GEHEIM, LEVELS, RAEUME, RAUM_BREITE, TASTEN, TASTE_Y, WELT_IDS, aufgabenVon, raumBei, wahlBloecke, ziffernBloecke, type Bloecke, type Taste, type WeltId } from './level';
+import { AUFGABEN, BODEN, BONUS, BONUS_AB, GEHEIM, LEVELS, RAEUME, RAUM_BREITE, TASTEN, TASTE_Y, WELT_IDS, aufgabenVon, raumBei, wahlBloecke, ziffernBloecke, type Bloecke, type Taste, type WeltId } from './level';
 import { DT, neueFigur, schritt, type Ereignis, type Steuerung } from './physik';
 import { Rechnung, WELTEN, aufgabeFuer, type Ergebnis } from './raum';
 import { PRAEMIE, gesamtBuch, guthaben, hatBegonnen, kaufe, lade, mitLauf, neuerLauf, praemieVon, speichere, sterneGesamt, sterneVon, zeileVon, type Lauf } from './stand';
@@ -40,7 +40,7 @@ let zeit = 0, kamera = figur.x, quetsch = 0, quetschTempo = 0;
 let tropfen = new Set(lauf.tropfen), sterne = new Set(lauf.sterne);
 /** Sekunden seit dem Lösen, 99 = schon lange. */
 const raumFertig = (k: number) => aufgabenVon(k).every((a) => lauf.ergebnisse[a]);
-const alleRaeume = () => Array.from({ length: RAEUME + 1 }, (_, k) => (raumFertig(k) ? 99 : null));
+const alleRaeume = () => Array.from({ length: RAEUME + 2 }, (_, k) => (raumFertig(k) ? 99 : null));
 let geloest: (number | null)[] = alleRaeume();
 const rechnungen = new Map<number, Rechnung>();
 let raum = -1, gezeigt = false, meldung = '', lob = '', richtigBis = 0, spurIn = 0;
@@ -117,9 +117,9 @@ function maleHeft() {
   heft.style.setProperty('--k', `${Math.max(20, Math.min(52, (platz - 96) / reihen))}px`);
   const art = WELTEN[welt].raeume[raum][0], name = WELTEN[welt].arten.find((x) => x[0] === art)![1];
   const ort = `Raum ${raum + 1} von ${RAEUME}, Aufgabe ${aktuelle(raum) - aufgabenVon(raum)[0] + 1} von 2`;
-  const kopf = raum === GEHEIM ? `Versteckter Raum: ${name}` : e.art === 'klecks' ? `${ort}: Welche Ziffern hat die Tinte verdeckt?` : `${ort}: ${name}`;
+  const kopf = raum === GEHEIM ? `Versteckter Raum: ${name}` : raum === BONUS ? `Bonusraum, Aufgabe ${aktuelle(raum) - aufgabenVon(raum)[0] + 1} von 2: ${name}` : e.art === 'klecks' ? `${ort}: Welche Ziffern hat die Tinte verdeckt?` : `${ort}: ${name}`;
   if (geloest[raum] !== null) {
-    heft.replaceChildren(h('p', { class: 'kopf' }, kopf), h('p', { class: 'gross gut' }, 'Richtig!'), h('p', { class: 'hinweis' }, raum === GEHEIM ? 'Ein Extrastern für dich. Durch den Strudel kommst du zurück.' : 'Der Weg ist frei. Die Farbe ist zurück.'));
+    heft.replaceChildren(h('p', { class: 'kopf' }, kopf), h('p', { class: 'gross gut' }, 'Richtig!'), h('p', { class: 'hinweis' }, raum === GEHEIM ? 'Ein Extrastern für dich. Durch den Strudel kommst du zurück.' : raum === BONUS ? 'Bonus geschafft! Durch den Strudel rechts kommst du zurück zum Ziel.' : 'Der Weg ist frei. Die Farbe ist zurück.'));
     return;
   }
   if (gezeigt) {
@@ -223,6 +223,7 @@ function zeigeKarte() {
       h('li', {}, 'Links unten läufst du, rechts unten springst du. Lang drücken springt höher.'),
       h('li', {}, 'Fällst du hinunter, trägt dich eine Wolke zurück.'),
       h('li', {}, 'Im Rechenraum tippst du auf die Blöcke oder springst von unten dagegen. Papier ist erlaubt.'),
+      h('li', {}, `Mit ${BONUS_AB} Sternen öffnet sich vor dem Ziel der Strudel zur Bonusstrecke mit schwereren Aufgaben.`),
       h('li', {}, 'Jede gelöste Aufgabe bringt Tropfen. Im Laden kaufst du damit Mäntel, Hüte und Spuren.')),
     h('div', { class: 'reihe' }, knopf(`Laden: ${zahl(guthaben(stand))} Tropfen`, zeigeLaden, 'knopf'), knopf('Statistikbuch', () => zeigeBuch(zeigeKarte), 'knopf zweit')));
 }
@@ -264,6 +265,7 @@ function zeigeZiel() {
       h('div', { class: 'kennzahl' }, h('strong', {}, `${selbst} von ${AUFGABEN}`), h('span', {}, `Aufgaben selbst gelöst, ${erster} beim 1. Versuch`)),
       h('div', { class: 'kennzahl' }, h('strong', {}, minuten(lauf.sekunden)), h('span', {}, `${lauf.spruenge} Sprünge, ${lauf.wolken} Wolkenfahrten`))),
     h('p', {}, geheim ? 'Du hast auch den versteckten Raum gefunden.' : 'Irgendwo in dieser Welt gibt es noch einen versteckten Raum mit einer Extra-Aufgabe.'),
+    h('p', {}, geloest[BONUS] !== null ? 'Und die Bonusstrecke hast du auch geschafft.' : `Mit ${BONUS_AB} Sternen öffnet sich vor dem Ziel der Strudel zur Bonusstrecke.`),
     h('div', { class: 'reihe' }, knopf('Zu den Welten', zeigeKarte, 'knopf'), knopf('Laden', zeigeLaden, 'knopf zweit'), knopf('Neue Runde mit neuen Aufgaben', neueRunde, 'knopf zweit'), knopf('Statistikbuch', () => zeigeBuch(zeigeZiel), 'knopf zweit')));
 }
 
@@ -361,6 +363,8 @@ function ereignis(e: Ereignis) {
   }
 }
 
+const bonusOffen = () => sterneVon(lauf) >= BONUS_AB;
+
 function springeZu(x: number, y: number) {
   streue(figur.x, figur.y - 0.7, 18, 'punkt', ['#f5a30a', '#ffe07a'], 5);
   figur = neueFigur(x, y); ton('tor');
@@ -370,7 +374,8 @@ function springeZu(x: number, y: number) {
 
 function zielKamera() {
   const halb = maler.breite / 2, k = raumBei(L, figur.x);
-  if (k === GEHEIM) return L.raeume[k] + RAUM_BREITE / 2;
+  if (k === GEHEIM || k === BONUS) return L.raeume[k] + RAUM_BREITE / 2;
+  if (figur.x >= L.bonus.von) return Math.max(L.bonus.von + halb, Math.min(L.bonus.bis - halb, figur.x + figur.blick * 1.6));
   if (k >= 0 && geloest[k] === null) return L.raeume[k] + RAUM_BREITE / 2;
   return Math.max(halb, Math.min(L.ende - halb, figur.x + figur.blick * 1.6));
 }
@@ -396,6 +401,11 @@ function tick() {
 
   if (figur.boden && geloest[GEHEIM] === null && Math.hypot(L.tor.x - figur.x, L.tor.y - figur.y) < 0.8) springeZu(L.raeume[GEHEIM] + 5.5, BODEN);
   if (figur.boden && Math.abs(L.raeume[GEHEIM] + 1.9 - figur.x) < 0.5 && figur.y === BODEN) springeZu(L.torZurueck.x, L.torZurueck.y);
+
+  // Bonusstrecke: hinein ab genug Sternen, zurück durch den Strudel im Bonusraum
+  const bo = L.bonus;
+  if (figur.boden && bonusOffen() && geloest[BONUS] === null && Math.hypot(bo.tor.x - figur.x, bo.tor.y - figur.y) < 0.8) springeZu(bo.start.x, bo.start.y);
+  if (figur.boden && Math.abs(bo.zurueck.x - figur.x) < 0.5 && figur.y === BODEN) springeZu(bo.tor.x + 3, BODEN);
 
   const k = raumBei(L, figur.x);
   if (k !== raum) { raum = k; gezeigt = false; meldung = ''; maleHeft(); }
@@ -434,7 +444,7 @@ function bildlauf(jetzt: number) {
     if (ungespeichert && sicherIn <= 0 && figur.boden) { sichere(); sicherIn = 3; }
   }
   bewege(dt);
-  const z: Szene = { welt, bild, l: L, t: zeit, figur, x: figur.x, y: figur.y, quetsch, geloest, raum, tropfen, sterne, stoss, gewackelt, funken, jubel, kleidung: stand.laden };
+  const z: Szene = { welt, bild, l: L, t: zeit, figur, x: figur.x, y: figur.y, quetsch, geloest, raum, tropfen, sterne, stoss, gewackelt, funken, jubel, kleidung: stand.laden, bonusOffen: bonusOffen() };
   maler.zeichne(z, kamera);
   requestAnimationFrame(bildlauf);
 }

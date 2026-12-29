@@ -15,6 +15,7 @@ Ein Lernspiel für den Browser: Mathematik der 4. Klasse Volksschule (Österreic
 | Marktwelt | Schlussrechnung, Sachaufgaben zu allen vier Grundrechnungsarten und zum Runden | Ziffernblöcke |
 
 - Je Rechenraum zwei Aufgaben, im versteckten Raum eine. Die zweite hat möglichst eine andere Fragestellung.
+- Bonusstrecke je Welt: Ab 12 Sternen in der laufenden Runde öffnet sich vor dem Ziel ein Strudel. Dahinter liegen eine schwierigere Sprungstrecke und ein Bonusraum mit zwei schwereren Aufgaben.
 - Eingabe: Blöcke und Wolken antippen, von unten dagegen springen oder am Computer die Zifferntasten.
 - Laden: Tropfen vom Weg und für gelöste Aufgaben (10 beim 1. Versuch, 5 beim 2.) zahlen Mäntel, Hüte und Spuren. Beim Kauf rechnet das Kind selbst aus, was übrig bleibt, auch für zwei Dinge zusammen. Jeden Tag ist eine Ware um 15 bis 45 Tropfen billiger. Der Schmuck bringt keinen Vorteil.
 

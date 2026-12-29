@@ -72,6 +72,17 @@ export const umkehrGemischt: Gen = (z) => {
   };
 };
 
+/** Umkehraufgabe mit mehrfach gespanntem Zaun, wie im Schulbuch. */
+export const umkehrMehrfach: Gen = (z) => {
+  const [l, b] = seiten(z), [n, wort] = z.aus<[number, string]>([[2, 'zweifach'], [3, 'dreifach']]), u = 2 * (l + b), alles = n * u;
+  return {
+    text: [`Um einen rechteckigen Bauplatz ist ein Zaun ${wort} gespannt. Der Platz ist ${l} m lang. Insgesamt wurden ${f(alles)} m Zaun verwendet.`, 'Wie breit ist der Platz?'],
+    skizze: { oben: `${l} m`, seite: '?' }, ...zahl(b, 'm'),
+    loesung: [text('Zuerst der Umfang, also einmal rundherum:'), rechnung(`${f(alles)} : ${n}`, u, 'm', 'u:'), rechnung(`2 · ${l}`, 2 * l, 'm'), rechnung(`${f(u)} − ${f(2 * l)}`, u - 2 * l, 'm'),
+      rechnung(`${f(u - 2 * l)} : 2`, b, 'm', 'b:'), text(`Antwort: Der Platz ist ${b} m breit.`)],
+  };
+};
+
 export const umfangZusatz: Gen = (z) => {
   const [l, b] = seiten(z), u = 2 * (l + b);
   const kopf = `${z.aus(ORTE)} ist ${l} m lang und ${b} m breit.`, angabe = text(`Angabe: l = ${l} m, b = ${b} m`), skizze = { oben: `${l} m`, seite: `${b} m` };

@@ -4,7 +4,7 @@ import { pruefe } from './kern/core/loeser';
 import { f } from './kern/core/format';
 import type { Antwort, Aufgabe, Rechenart } from './kern/core/typen';
 import { Zufall, ableiten } from './kern/core/zufall';
-import { nachbar, rundenGrenze, rundenZehntausender, sachLeicht, sachSchwer, schluss, stellenwert, umfangQuadrat, umfangRechteck, umfangZusatz, umkehr, umkehrGemischt, zweiSchritte, type Roh } from './aufgaben-welt';
+import { nachbar, umkehrMehrfach, rundenGrenze, rundenZehntausender, sachLeicht, sachSchwer, schluss, stellenwert, umfangQuadrat, umfangRechteck, umfangZusatz, umkehr, umkehrGemischt, zweiSchritte, type Roh } from './aufgaben-welt';
 import { GEHEIM, type Taste, type WeltId } from './level';
 import { pruefeWelt } from './loeser-welt';
 
@@ -71,7 +71,7 @@ const runden = (stufe: 'Zehner' | 'Hunderter' | 'Tausender'): Erzeuger => (s) =>
 
 export interface Welt {
   id: WeltId; name: string; stoff: string; geschichte: string;
-  /** Sieben Räume, der letzte ist der versteckte. Je Raum: Schlüssel fürs Statistikbuch und Aufgabe. */
+  /** Acht Räume: sechs am Weg, der versteckte, der Bonusraum. Je Raum: Schlüssel fürs Statistikbuch und Aufgabe. */
   raeume: [art: string, bau: Erzeuger][];
   /** Zeilen im Statistikbuch. */
   arten: [art: string, name: string][];
@@ -81,27 +81,28 @@ export const WELTEN: Record<WeltId, Welt> = {
     id: 'tinte', name: 'Tintenhöhle', stoff: 'Schriftliches Rechnen, Fachbegriffe, Zahlenrätsel',
     geschichte: 'Die Tinte hat Ziffern in den Rechnungen verdeckt. Finde sie, dann wird die Höhle wieder bunt.',
     raeume: [['add', klecks('add')], ['sub', klecks('sub')], ['mul', klecks('mul')], ['div', klecks('div')], ['begriffe', fertig('begriffe', 'weit')],
-      ['raetsel', eine(fertig('raetsel', 'elfer'), fertig('raetsel', 'weit', (a) => !KETTE.test(a.text[0])), fertig('raetsel', 'weit', (a) => KETTE.test(a.text[0])))], ['raetsel', fertig('raetsel', 'weit', (a) => KETTE.test(a.text[0]))]],
+      ['raetsel', eine(fertig('raetsel', 'elfer'), fertig('raetsel', 'weit', (a) => !KETTE.test(a.text[0])), fertig('raetsel', 'weit', (a) => KETTE.test(a.text[0])))], ['raetsel', fertig('raetsel', 'weit', (a) => KETTE.test(a.text[0]))],
+      ['raetsel', eine(fertig('raetsel', 'weit', (a) => KETTE.test(a.text[0])), fertig('raetsel', 'weit', (a) => !KETTE.test(a.text[0])))]],
     arten: [['add', 'Addition'], ['sub', 'Subtraktion'], ['mul', 'Multiplikation'], ['div', 'Division'], ['begriffe', 'Fachbegriffe'], ['raetsel', 'Zahlenrätsel']],
   },
   wolken: {
     id: 'wolken', name: 'Wolkenwelt', stoff: 'Zahlenstrahl, Runden, Stellenwert, Nachbarzahlen, Kopfrechnen',
     geschichte: 'Hoch über den Wolken geht es um große Zahlen: ablesen, runden, zerlegen und vergleichen.',
     raeume: [['strahl', strahl('weit')], ['runden', eine(runden('Zehner'), runden('Hunderter'))], ['stellen', selbst(stellenwert)],
-      ['runden', eine(runden('Tausender'), selbst(rundenGrenze), selbst(rundenZehntausender))], ['nachbar', selbst(nachbar)], ['kopf', fertig('kopf', 'weit')], ['kopf', fertig('kopf', 'weit')]],
+      ['runden', eine(runden('Tausender'), selbst(rundenGrenze), selbst(rundenZehntausender))], ['nachbar', selbst(nachbar)], ['kopf', fertig('kopf', 'weit')], ['kopf', fertig('kopf', 'weit')], ['runden', selbst(rundenGrenze)]],
     arten: [['strahl', 'Zahlenstrahl'], ['runden', 'Runden'], ['stellen', 'Stellenwert, Zahlwort'], ['nachbar', 'Nachbarzahlen, Vergleichen'], ['kopf', 'Kopfrechnen']],
   },
   bau: {
     id: 'bau', name: 'Bauwelt', stoff: 'Längenmaße, Umfang, Umkehraufgaben',
     geschichte: 'Auf der Baustelle muss jedes Maß stimmen. Rechne nach, dann geht es weiter.',
-    raeume: [['laengen', fertig('laengen', 'weit')], ['umfang', eine(selbst(umfangRechteck), selbst(umfangQuadrat))], ['laengen', fertig('laengen', 'weit')], ['umfang', selbst(umfangZusatz)], ['umkehr', selbst(umkehr)], ['umkehr', selbst(umkehrGemischt)], ['umfang', selbst(umfangZusatz)]],
+    raeume: [['laengen', fertig('laengen', 'weit')], ['umfang', eine(selbst(umfangRechteck), selbst(umfangQuadrat))], ['laengen', fertig('laengen', 'weit')], ['umfang', selbst(umfangZusatz)], ['umkehr', selbst(umkehr)], ['umkehr', selbst(umkehrGemischt)], ['umfang', selbst(umfangZusatz)], ['umkehr', eine(selbst(umkehrMehrfach), selbst(umkehrGemischt))]],
     arten: [['laengen', 'Längenmaße'], ['umfang', 'Umfang'], ['umkehr', 'Umkehraufgabe']],
   },
   markt: {
     id: 'markt', name: 'Marktwelt', stoff: 'Schlussrechnung, Sachaufgaben',
     geschichte: 'Am Markt wird gerechnet: Was kostet eines, was kosten viele? Der richtige Betrag öffnet den Weg.',
     raeume: [['schluss', selbst(schluss('eins', 'viele', true))], ['schluss', selbst(schluss('viele', 'eins', true))], ['schluss', selbst(schluss('viele', 'viele', true))], ['sach', selbst(sachLeicht)],
-      ['schluss', eine(selbst(schluss('viele', 'viele', true)), selbst(schluss('viele', 'eins', true)), selbst(schluss('eins', 'viele', true)))], ['sach', selbst(sachSchwer)], ['sach', selbst(zweiSchritte)]],
+      ['schluss', eine(selbst(schluss('viele', 'viele', true)), selbst(schluss('viele', 'eins', true)), selbst(schluss('eins', 'viele', true)))], ['sach', selbst(sachSchwer)], ['sach', selbst(zweiSchritte)], ['sach', selbst(zweiSchritte)]],
     arten: [['schluss', 'Schlussrechnung'], ['sach', 'Sachaufgabe']],
   },
 };
