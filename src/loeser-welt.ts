@@ -73,6 +73,8 @@ export function loeseWelt(roh: string): number {
     return /zusammen/.test(t) ? (a + b <= MAX ? a + b : weg('Zahlenraum')) : suche((x) => b + x === a);
   }
   if ((m = t.match(/verkauft (\d+) .+? zu je (\d+) Münzen\. Für den Stand zahlt sie (\d+) Münzen/))) { const e = vielfach(N(m[1]), N(m[2])), g = N(m[3]); return suche((x) => x + g === e); }
+  // Laden: Was bleibt, plus Preis, ergibt wieder das Guthaben
+  if ((m = t.match(/^Du hast (\d+) Tropfen\. .+ kostet (\d+) Tropfen\. Wie viele Tropfen bleiben dir\?$/))) { const haben = N(m[1]), preis = N(m[2]); return suche((x) => x + preis === haben); }
   // Wolkenwelt
   if ((m = t.match(/^Schreibe als Zahl: (\S+)$/))) return zahlAusWort(m[1]);
   if (/^Welche Zahl ist das\?/.test(t)) {

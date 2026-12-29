@@ -7,10 +7,11 @@ import { f as zahl } from './kern/core/format';
 import type { Aufgabe, Block } from './kern/core/typen';
 import { h, knopf, svg } from './kern/ui/dom';
 import { zeichneRaster } from './kern/ui/raster';
-import { BODEN, GEHEIM, LEVELS, RAEUME, RAUM_BREITE, TASTEN, TASTE_Y, WELT_IDS, raumBei, wahlBloecke, ziffernBloecke, type Bloecke, type WeltId } from './level';
+import { GRUPPEN, WAREN, kaufAufgabe, type Ware } from './laden';
+import { AUFGABEN, BODEN, GEHEIM, LEVELS, RAEUME, RAUM_BREITE, TASTEN, TASTE_Y, WELT_IDS, aufgabenVon, raumBei, wahlBloecke, ziffernBloecke, type Bloecke, type Taste, type WeltId } from './level';
 import { DT, neueFigur, schritt, type Ereignis, type Steuerung } from './physik';
-import { Rechnung, WELTEN, aufgabeFuer } from './raum';
-import { gesamtBuch, hatBegonnen, lade, mitLauf, neuerLauf, speichere, sterneGesamt, sterneVon, zeileVon, type Lauf } from './stand';
+import { Rechnung, WELTEN, aufgabeFuer, type Ergebnis } from './raum';
+import { PRAEMIE, gesamtBuch, guthaben, hatBegonnen, kaufe, lade, mitLauf, neuerLauf, praemieVon, speichere, sterneGesamt, sterneVon, zeileVon, type Lauf } from './stand';
 import { ton, tonAn } from './ton';
 import { Maler, type Funke, type RaumBild, type Szene } from './zeichnen';
 
@@ -38,9 +39,13 @@ let figur = neueFigur(lauf.x, lauf.y);
 let zeit = 0, kamera = figur.x, quetsch = 0, quetschTempo = 0;
 let tropfen = new Set(lauf.tropfen), sterne = new Set(lauf.sterne);
 /** Sekunden seit dem Lösen, 99 = schon lange. */
-let geloest: (number | null)[] = lauf.ergebnisse.map((e) => (e ? 99 : null));
+const raumFertig = (k: number) => aufgabenVon(k).every((a) => lauf.ergebnisse[a]);
+const alleRaeume = () => Array.from({ length: RAEUME + 1 }, (_, k) => (raumFertig(k) ? 99 : null));
+let geloest: (number | null)[] = alleRaeume();
 const rechnungen = new Map<number, Rechnung>();
-let raum = -1, gezeigt = false, meldung = '', richtigBis = 0;
+let raum = -1, gezeigt = false, meldung = '', lob = '', richtigBis = 0, spurIn = 0;
+/** Nimmt Ziffern entgegen, solange im Laden gerechnet wird. */
+let kaufTaste: ((t: Taste) => void) | null = null;
 const stoss: number[] = Array(16).fill(0);
 let gewackelt: number[] = L.kleckse.map(() => 9);
 const funken: Funke[] = [];
@@ -63,9 +68,15 @@ const BUNT = ['#ff7352', '#ffac14', '#2fbd73', '#12abc4', '#3f7cf5', '#9258ee', 
 
 /* ---------- Rechenraum ---------- */
 
+/** Die Aufgabe, die im Raum gerade dran ist: die erste ungelöste, sonst die letzte. */
+function aktuelle(k: number): number {
+  const alle = aufgabenVon(k);
+  return alle.find((a) => !lauf.ergebnisse[a]) ?? alle[alle.length - 1];
+}
 function rechnung(k: number): Rechnung {
-  let r = rechnungen.get(k);
-  if (!r) { r = new Rechnung(aufgabeFuer(welt, lauf.startwert, k)); rechnungen.set(k, r); }
+  const a = aktuelle(k);
+  let r = rechnungen.get(a);
+  if (!r) { r = new Rechnung(aufgabeFuer(welt, lauf.startwert, k, a - aufgabenVon(k)[0])); rechnungen.set(a, r); }
   return r;
 }
 /** Wo die Blöcke eines Raums hängen: zwölf Ziffernblöcke oder eine Wolke je Teilstrich. */
@@ -105,7 +116,8 @@ function maleHeft() {
   const reihen = (a.raster?.reihen ?? 0) + 1;
   heft.style.setProperty('--k', `${Math.max(20, Math.min(52, (platz - 96) / reihen))}px`);
   const art = WELTEN[welt].raeume[raum][0], name = WELTEN[welt].arten.find((x) => x[0] === art)![1];
-  const kopf = raum === GEHEIM ? `Versteckter Raum: ${name}` : e.art === 'klecks' ? `Raum ${raum + 1} von ${RAEUME}: Welche Ziffern hat die Tinte verdeckt?` : `Raum ${raum + 1} von ${RAEUME}: ${name}`;
+  const ort = `Raum ${raum + 1} von ${RAEUME}, Aufgabe ${aktuelle(raum) - aufgabenVon(raum)[0] + 1} von 2`;
+  const kopf = raum === GEHEIM ? `Versteckter Raum: ${name}` : e.art === 'klecks' ? `${ort}: Welche Ziffern hat die Tinte verdeckt?` : `${ort}: ${name}`;
   if (geloest[raum] !== null) {
     heft.replaceChildren(h('p', { class: 'kopf' }, kopf), h('p', { class: 'gross gut' }, 'Richtig!'), h('p', { class: 'hinweis' }, raum === GEHEIM ? 'Ein Extrastern für dich. Durch den Strudel kommst du zurück.' : 'Der Weg ist frei. Die Farbe ist zurück.'));
     return;
@@ -119,25 +131,30 @@ function maleHeft() {
   if (a.raster && e.art === 'klecks') {
     const k = e.kleckse;
     teile.push(zeichneRaster(a.raster, { kleckse: new Map(k.map((z, i) => [z, r.eingaben[i]])), gewaehlt: k[r.aktiv], tippe: (z) => { r.aktiv = k.indexOf(z); ton('block'); maleHeft(); } }));
-    hinweis = 'Spring von unten gegen eine Ziffer. Der gelb umrandete Klecks bekommt sie. OK prüft.';
+    hinweis = 'Tippe auf eine Ziffer oder spring von unten dagegen. Der gelb umrandete Klecks bekommt sie. OK prüft.';
   } else if (r.wolken) {
     teile.push(...a.text.map((t) => h('p', { class: 'angabe' }, t)));
-    hinweis = 'Die gelb umrandete Wolke ist genau über dir.';
+    hinweis = 'Tippe auf eine Wolke oder spring von unten dagegen. Gelb umrandet ist die Wolke über dir.';
   } else {
     const einheit = e.art === 'zahlen' ? e.felder[0].nach : undefined;
     const angabe = h('div', { class: 'angaben' }, a.text.map((t) => h('p', { class: 'angabe' + (a.text.join('').length < 22 ? ' riesig' : '') }, t)));
     teile.push(a.skizze ? h('div', { class: 'mitskizze' }, angabe, skizze(a.skizze)) : angabe,
       h('p', { class: 'eingabe' }, h('span', { class: 'zahlfeld' }, r.eingaben[0] ? zahl(Number(r.eingaben[0])) : '\u00a0'), einheit ? h('span', { class: 'einheit' }, einheit) : null));
-    hinweis = 'Spring von unten gegen die Ziffern. OK prüft.' + (a.papier ? ' Papier ist erlaubt.' : '');
+    hinweis = 'Tippe auf die Ziffern oder spring von unten dagegen. OK prüft.' + (a.papier ? ' Papier ist erlaubt.' : '');
   }
+  if (lob) teile.splice(1, 0, h('p', { class: 'lob', role: 'status' }, lob));
   teile.push(h('p', { class: 'hinweis' + (meldung ? ' wichtig' : ''), role: 'status' }, meldung || hinweis));
   heft.replaceChildren(...teile);
 }
 
 function loese(k: number, wie: 'richtig' | 'zeigen') {
-  lauf.ergebnisse[k] = rechnung(k).ergebnis(wie);
-  geloest[k] = 0; gezeigt = false; meldung = '';
-  if (wie === 'richtig') { richtigBis = zeit + 2.2; ton('richtig'); streue(figur.x, figur.y - 3, 46, 'schnipsel', BUNT, 9); } else ton('tor');
+  const e = rechnung(k).ergebnis(wie);
+  lauf.ergebnisse[aktuelle(k)] = e;
+  gezeigt = false; meldung = '';
+  const fertig = raumFertig(k);
+  if (fertig) geloest[k] = 0;
+  lob = fertig ? '' : wie === 'richtig' ? `Richtig! ${PRAEMIE[e]} Tropfen für dich. Jetzt die zweite Aufgabe.` : 'Jetzt die zweite Aufgabe.';
+  if (wie === 'richtig') { if (fertig) richtigBis = zeit + 2.2; ton('richtig'); streue(figur.x, figur.y - 3, fertig ? 46 : 18, 'schnipsel', BUNT, 9); } else ton('tor');
   sichere(); maleAnzeige(); maleHeft();
 }
 function weiter() { if (raum >= 0 && gezeigt) loese(raum, 'zeigen'); }
@@ -147,7 +164,9 @@ function taste(n: number) {
   stoss[n] = 0.001;
   const r = rechnung(raum);
   if (gezeigt) { if (!r.wolken && TASTEN[n] === 'ok') weiter(); return; }
+  if (r.wolken && n >= r.wolken.n) return;
   const folge = r.wolken ? r.waehle(n) : r.druecke(TASTEN[n]);
+  if (folge !== 'nichts') lob = '';
   ton(folge === 'nochmal' || folge === 'unvollstaendig' ? 'falsch' : 'block');
   if (folge === 'richtig') return loese(raum, 'richtig');
   if (folge === 'zeigen') { gezeigt = true; meldung = ''; }
@@ -162,7 +181,7 @@ function taste(n: number) {
 function maleAnzeige() {
   anzeige.replaceChildren(
     h('span', { class: 'wert' }, bild_('stern'), `${sterneVon(lauf)} von ${sterneGesamt(welt)}`),
-    h('span', { class: 'wert' }, bild_('tropfen'), `${tropfen.size}`),
+    h('span', { class: 'wert' }, bild_('tropfen'), `${tropfen.size + praemieVon(lauf)}`),
     knopf('Welten', () => { sichere(); zeigeKarte(); }, 'klein'),
     knopf('Buch', () => zeigeBuch(), 'klein'),
   );
@@ -174,7 +193,7 @@ function tafel(titel: string, ...inhalt: (Node | string | null)[]) {
   blende.replaceChildren(h('div', { class: 'tafel' }, h('h1', {}, titel), ...inhalt));
   blende.classList.add('offen');
 }
-function zu() { blende.classList.remove('offen'); blende.replaceChildren(); pause = false; }
+function zu() { kaufTaste = null; blende.classList.remove('offen'); blende.replaceChildren(); pause = false; }
 
 /** Lädt eine Welt mit ihrem gespeicherten Durchgang. Ein fertiger Durchgang wandert ins Buch, dann beginnt ein neuer. */
 function betrete(w: WeltId) {
@@ -183,9 +202,9 @@ function betrete(w: WeltId) {
   if (l?.fertig) { stand.buch = mitLauf(stand.buch, w, l); l = undefined; }
   lauf = l ?? neuerLauf(w);
   figur = neueFigur(lauf.x, lauf.y);
-  tropfen = new Set(lauf.tropfen); sterne = new Set(lauf.sterne); geloest = lauf.ergebnisse.map((e) => (e ? 99 : null));
+  tropfen = new Set(lauf.tropfen); sterne = new Set(lauf.sterne); geloest = alleRaeume();
   gewackelt = L.kleckse.map(() => 9);
-  rechnungen.clear(); raum = -1; gezeigt = false; meldung = ''; richtigBis = 0; jubel = false; funken.length = 0;
+  rechnungen.clear(); raum = -1; gezeigt = false; meldung = ''; lob = ''; richtigBis = 0; jubel = false; funken.length = 0;
   kamera = zielKamera();
   sichere(); maleAnzeige(); maleHeft();
 }
@@ -203,8 +222,9 @@ function zeigeKarte() {
     h('ul', { class: 'regeln' },
       h('li', {}, 'Links unten läufst du, rechts unten springst du. Lang drücken springt höher.'),
       h('li', {}, 'Fällst du hinunter, trägt dich eine Wolke zurück.'),
-      h('li', {}, 'Im Rechenraum springst du von unten gegen die Blöcke. Papier ist erlaubt.')),
-    h('div', { class: 'reihe' }, knopf('Statistikbuch', () => zeigeBuch(zeigeKarte), 'knopf zweit')));
+      h('li', {}, 'Im Rechenraum tippst du auf die Blöcke oder springst von unten dagegen. Papier ist erlaubt.'),
+      h('li', {}, 'Jede gelöste Aufgabe bringt Tropfen. Im Laden kaufst du damit Mäntel, Hüte und Spuren.')),
+    h('div', { class: 'reihe' }, knopf(`Laden: ${zahl(guthaben(stand))} Tropfen`, zeigeLaden, 'knopf'), knopf('Statistikbuch', () => zeigeBuch(zeigeKarte), 'knopf zweit')));
 }
 
 function zeigeBuch(zurueck: () => void = zu) {
@@ -216,6 +236,9 @@ function zeigeBuch(zurueck: () => void = zu) {
       return h('tr', {}, h('th', {}, name), h('td', {}, n), h('td', {}, z.erster), h('td', {}, z.zweiter), h('td', {}, z.gezeigt), h('td', {}, n ? `${Math.round((100 * z.erster) / n)} %` : '–'));
     }),
   ]);
+  const kauf = zeileVon(b, 'laden'), kaeufe = kauf.erster + kauf.zweiter + kauf.gezeigt;
+  zeilen.push(h('tr', { class: 'gruppe' }, h('th', { colspan: 6 }, 'Laden')),
+    h('tr', {}, h('th', {}, 'Rechnung beim Kauf'), h('td', {}, kaeufe), h('td', {}, kauf.erster), h('td', {}, kauf.zweiter), h('td', {}, kauf.gezeigt), h('td', {}, kaeufe ? `${Math.round((100 * kauf.erster) / kaeufe)} %` : '–')));
   const wert = (name: string, w: string | number) => h('div', { class: 'kennzahl' }, h('strong', {}, w), h('span', {}, name));
   let sicher = false;
   const neu = knopf(`Neue Runde: ${WELTEN[welt].name}`, () => {
@@ -226,7 +249,7 @@ function zeigeBuch(zurueck: () => void = zu) {
     h('div', { class: 'scroll' }, h('table', {}, h('thead', {}, h('tr', {}, ['Aufgabenart', 'Aufgaben', '1. Versuch', '2. Versuch', 'Rechenweg gezeigt', 'Quote 1. Versuch'].map((t) => h('th', {}, t)))), h('tbody', {}, zeilen))),
     h('div', { class: 'kennzahlen' },
       WELT_IDS.map((w) => wert(`${WELTEN[w].name}: Sterne in der besten Runde, ${b.welten[w].runden} ${b.welten[w].runden === 1 ? 'fertige Runde' : 'fertige Runden'}`, `${b.welten[w].sterne} von ${sterneGesamt(w)}`)),
-      wert('Tropfen gesamt', zahl(b.tropfen)), wert('Sprünge', zahl(b.spruenge)), wert('gelaufene Kästchen', zahl(Math.round(b.kaestchen))), wert('Wolkenfahrten', zahl(b.wolken))),
+      wert('Tropfen verdient', zahl(b.tropfen)), wert('Tropfen im Beutel', zahl(guthaben(stand))), wert('Sprünge', zahl(b.spruenge)), wert('gelaufene Kästchen', zahl(Math.round(b.kaestchen))), wert('Wolkenfahrten', zahl(b.wolken))),
     h('div', { class: 'reihe' }, knopf('Zurück', zurueck, 'knopf'), zurueck === zu ? neu : null,
       knopf(stand.ton ? 'Ton aus' : 'Ton ein', () => { stand.ton = !stand.ton; tonAn(stand.ton); speichere(stand); zeigeBuch(zurueck); }, 'knopf zweit')));
 }
@@ -237,11 +260,78 @@ function zeigeZiel() {
   tafel(`${WELTEN[welt].name} geschafft!`,
     h('div', { class: 'kennzahlen' },
       h('div', { class: 'kennzahl' }, h('strong', {}, `${sterneVon(lauf)} von ${sterneGesamt(welt)}`), h('span', {}, 'Sterne')),
-      h('div', { class: 'kennzahl' }, h('strong', {}, `${tropfen.size} von ${L.tropfen.length}`), h('span', {}, 'Tropfen')),
-      h('div', { class: 'kennzahl' }, h('strong', {}, `${selbst} von ${RAEUME + 1}`), h('span', {}, `Aufgaben selbst gelöst, ${erster} beim 1. Versuch`)),
+      h('div', { class: 'kennzahl' }, h('strong', {}, `${tropfen.size + praemieVon(lauf)}`), h('span', {}, `Tropfen: ${tropfen.size} von ${L.tropfen.length} am Weg, ${praemieVon(lauf)} fürs Rechnen`)),
+      h('div', { class: 'kennzahl' }, h('strong', {}, `${selbst} von ${AUFGABEN}`), h('span', {}, `Aufgaben selbst gelöst, ${erster} beim 1. Versuch`)),
       h('div', { class: 'kennzahl' }, h('strong', {}, minuten(lauf.sekunden)), h('span', {}, `${lauf.spruenge} Sprünge, ${lauf.wolken} Wolkenfahrten`))),
     h('p', {}, geheim ? 'Du hast auch den versteckten Raum gefunden.' : 'Irgendwo in dieser Welt gibt es noch einen versteckten Raum mit einer Extra-Aufgabe.'),
-    h('div', { class: 'reihe' }, knopf('Zu den Welten', zeigeKarte, 'knopf'), knopf('Neue Runde mit neuen Aufgaben', neueRunde, 'knopf zweit'), knopf('Statistikbuch', () => zeigeBuch(zeigeZiel), 'knopf zweit')));
+    h('div', { class: 'reihe' }, knopf('Zu den Welten', zeigeKarte, 'knopf'), knopf('Laden', zeigeLaden, 'knopf zweit'), knopf('Neue Runde mit neuen Aufgaben', neueRunde, 'knopf zweit'), knopf('Statistikbuch', () => zeigeBuch(zeigeZiel), 'knopf zweit')));
+}
+
+/* ---------- Laden ---------- */
+
+/** Kleines Bild der Figur mit dem, was sie gerade trägt. */
+function vorschau(kleidung: { farbe: string; hut: string }, px = 110) {
+  const c = h('canvas', { class: 'vorschau', width: px * 2, height: px * 2.4 }) as HTMLCanvasElement;
+  const m = new Maler(c), g = px * 2 * 0.62;
+  m.c.setTransform(g, 0, 0, g, px, px * 2.4 - 8);
+  m.held({ figur: neueFigur(0, 0), t: 1, x: 0, y: 0, quetsch: 0, jubel: false, kleidung });
+  return c;
+}
+
+function zeigeLaden() {
+  kaufTaste = null;
+  const beutel = guthaben(stand), ld = stand.laden;
+  const gruppen = GRUPPEN.map(([art, titel, ohne]) => {
+    const karte = (id: string, name: string, w?: Ware) => {
+      const hat = !w || ld.besitz.includes(id), an = ld[art] === id;
+      const bild = art === 'spur' ? h('span', { class: 'spurbild ' + (id || 'keine') }) : vorschau({ farbe: art === 'farbe' ? id : ld.farbe, hut: art === 'hut' ? id : ld.hut }, 54);
+      const tun = an ? h('span', { class: 'traegt' }, 'Trägst du')
+        : hat ? knopf('Anziehen', () => { ld[art] = id; speichere(stand); ton('tropfen'); zeigeLaden(); }, 'klein')
+        : beutel >= w.preis ? knopf('Kaufen', () => zeigeKauf(w), 'klein kauf')
+        : h('span', { class: 'fehlt' }, `Es fehlen ${zahl(w.preis - beutel)}`);
+      return h('div', { class: 'ware' + (an ? ' an' : '') }, bild, h('strong', {}, name), h('span', { class: 'preis' }, w && !hat ? [bild_('tropfen'), zahl(w.preis)] : hat && w ? 'Gehört dir' : 'Immer dabei'), tun);
+    };
+    return h('section', {}, h('h2', {}, titel), h('div', { class: 'waren' }, karte('', ohne), ...WAREN.filter((w) => w.art === art).map((w) => karte(w.id, w.name, w))));
+  });
+  tafel('Laden',
+    h('p', { class: 'beutel' }, bild_('tropfen'), `Im Beutel: ${zahl(beutel)} Tropfen`),
+    h('p', {}, `Tropfen liegen am Weg. Jede gelöste Aufgabe bringt ${PRAEMIE.erster} Tropfen, beim 2. Versuch ${PRAEMIE.zweiter}. Wer kauft, rechnet selbst aus, was übrig bleibt.`),
+    ...gruppen,
+    h('div', { class: 'reihe' }, knopf('Zurück', zeigeKarte, 'knopf')));
+}
+
+function zeigeKauf(w: Ware) {
+  const a = kaufAufgabe(guthaben(stand), w);
+  if (!a) return zeigeLaden();
+  const soll = (a.antwort as { werte: { wert: number }[] }).werte[0].wert;
+  let eingabe = '', versuche = 0, hinweis = '';
+  const male = () => {
+    tafel(`${w.name} kaufen`,
+      h('div', { class: 'kaufkopf' }, w.art === 'spur' ? h('span', { class: 'spurbild ' + w.id }) : vorschau({ farbe: w.art === 'farbe' ? w.id : stand.laden.farbe, hut: w.art === 'hut' ? w.id : stand.laden.hut }, 70),
+        h('div', { class: 'angaben' }, a.text.map((t) => h('p', { class: 'angabe' }, t)),
+          h('p', { class: 'eingabe' }, h('span', { class: 'zahlfeld' }, eingabe ? zahl(Number(eingabe)) : '\u00a0'), h('span', { class: 'einheit' }, 'Tropfen')))),
+      versuche >= 2 ? zeigeLoesung(a.loesung) : null,
+      h('p', { class: 'hinweis' + (hinweis ? ' wichtig' : ''), role: 'status' }, hinweis || 'Rechne aus, was dir bleibt. Papier ist erlaubt.'),
+      h('div', { class: 'ziffern' }, TASTEN.map((t) => knopf(t === 'weg' ? '⌫' : t === 'ok' ? 'OK' : t, () => druecke(t), 'ztaste' + (t === 'ok' ? ' ok' : t === 'weg' ? ' weg' : '')))),
+      h('div', { class: 'reihe' }, knopf('Doch nicht kaufen', zeigeLaden, 'knopf zweit')));
+    kaufTaste = druecke;
+  };
+  const druecke = (t: Taste) => {
+    if (t === 'weg') { eingabe = eingabe.slice(0, -1); hinweis = ''; }
+    else if (t !== 'ok') { if (eingabe.length < 5) eingabe = (eingabe === '0' ? '' : eingabe) + t; hinweis = ''; }
+    else if (!eingabe) hinweis = 'Gib zuerst eine Zahl ein.';
+    else if (Number(eingabe) === soll) {
+      const wie: Ergebnis = versuche === 0 ? 'erster' : versuche === 1 ? 'zweiter' : 'gezeigt';
+      kaufe(stand, w.id, w.preis, wie); stand.laden[w.art] = w.id; speichere(stand);
+      ton('richtig'); return zeigeLaden();
+    } else {
+      versuche++; eingabe = ''; ton('falsch');
+      hinweis = versuche === 1 ? 'Das stimmt noch nicht. Rechne in Ruhe nach.' : 'So geht der Rechenweg. Tippe das Ergebnis ein, dann gehört es dir.';
+    }
+    if (t !== 'ok') ton('block');
+    male();
+  };
+  male();
 }
 
 function neueRunde() {
@@ -283,6 +373,14 @@ function tick() {
   schritt(L, figur, st, zeit, geloest.map((g) => g !== null), ereignis, bloecke);
   st.sprungNeu = false;
   if (!figur.wolke) lauf.kaestchen += Math.abs(figur.x - vorher);
+  spurIn -= DT;
+  if (stand.laden.spur && spurIn <= 0 && !figur.wolke && Math.abs(figur.x - vorher) > 0.03) {
+    spurIn = 0.07;
+    const sp = stand.laden.spur, hx = figur.x - figur.blick * 0.35, hy = figur.y - 0.35;
+    if (sp === 'sterne') streue(hx, hy, 1, 'punkt', ['#ffd21f', '#fff3a8'], 1.6);
+    else if (sp === 'blasen') streue(hx, hy, 1, 'staub', ['#9be4f2', '#ffffff'], 1.4);
+    else streue(hx, hy, 1, 'schnipsel', BUNT, 2.2);
+  }
 
   const mx = figur.x, my = figur.y - 0.65;
   L.tropfen.forEach((p, i) => { if (!tropfen.has(i) && Math.hypot(p.x - mx, p.y - my) < 0.85) { tropfen.add(i); ton('tropfen'); streue(p.x, p.y, 6, 'punkt', ['#fff', '#12abc4', '#f54d98'], 3.5); ungespeichert = true; maleAnzeige(); } });
@@ -328,7 +426,7 @@ function bildlauf(jetzt: number) {
     if (ungespeichert && sicherIn <= 0 && figur.boden) { sichere(); sicherIn = 3; }
   }
   bewege(dt);
-  const z: Szene = { welt, bild, l: L, t: zeit, figur, x: figur.x, y: figur.y, quetsch, geloest, raum, tropfen, sterne, stoss, gewackelt, funken, jubel };
+  const z: Szene = { welt, bild, l: L, t: zeit, figur, x: figur.x, y: figur.y, quetsch, geloest, raum, tropfen, sterne, stoss, gewackelt, funken, jubel, kleidung: stand.laden };
   maler.zeichne(z, kamera);
   requestAnimationFrame(bildlauf);
 }
@@ -345,6 +443,15 @@ function runter(ev: PointerEvent) {
   if (pause) return;
   ev.preventDefault();
   const r = pad.getBoundingClientRect();
+  // Ein Tipp auf einen Block oder eine Wolke zählt wie ein Sprung dagegen
+  if (raum >= 0 && geloest[raum] === null) {
+    const wx = kamera - maler.breite / 2 + ev.clientX / maler.s, wy = maler.oben + ev.clientY / maler.s;
+    const bl = bloecke(raum), wolken = !!rechnung(raum).wolken;
+    if (wy > TASTE_Y - (wolken ? 1.7 : 0.25) && wy < TASTE_Y + 1.25) {
+      const n = bl.x.findIndex((x) => wx >= x - 0.02 && wx <= x + bl.b + 0.02);
+      if (n >= 0) return taste(n);
+    }
+  }
   // Großzügige Zone links unten, alles andere springt
   if (ev.clientX < r.right + 24 && ev.clientY > r.top - 40) { zeiger.set(ev.pointerId, 'pad'); padRichtung(ev); return; }
   zeiger.set(ev.pointerId, 'sprung'); st.sprung = true; st.sprungNeu = true; sprungKnopf.dataset.an = '1';
@@ -366,6 +473,10 @@ document.addEventListener('touchmove', (e) => { if (!(e.target as Element).close
 const TASTATUR: Record<string, 'links' | 'rechts' | 'sprung'> = { ArrowLeft: 'links', a: 'links', ArrowRight: 'rechts', d: 'rechts', ArrowUp: 'sprung', w: 'sprung', ' ': 'sprung' };
 addEventListener('keydown', (e) => {
   const k = TASTATUR[e.key];
+  if (kaufTaste) {
+    if (/^\d$/.test(e.key)) kaufTaste(e.key as Taste); else if (e.key === 'Backspace') kaufTaste('weg'); else if (e.key === 'Enter') { e.preventDefault(); kaufTaste('ok'); }
+    return;
+  }
   if (pause) return;
   if (k) { e.preventDefault(); if (k === 'sprung' && !e.repeat) st.sprungNeu = true; st[k] = true; }
   else if (/^\d$/.test(e.key)) taste(Number(e.key));
@@ -385,4 +496,4 @@ requestAnimationFrame(bildlauf);
 
 if (import.meta.env.PROD && 'serviceWorker' in navigator && location.protocol.startsWith('http')) void navigator.serviceWorker.register('./sw.js').catch(() => undefined);
 // Für Tests im Browser
-if (import.meta.env.DEV || location.hash === '#test') Object.assign(window, { spiel: { get figur() { return figur; }, get lauf() { return lauf; }, get L() { return L; }, get welt() { return welt; }, rechnung, bloecke, springeZu, taste, betrete } });
+if (import.meta.env.DEV || location.hash === '#test') Object.assign(window, { spiel: { get figur() { return figur; }, get lauf() { return lauf; }, get L() { return L; }, get welt() { return welt; }, rechnung, bloecke, springeZu, taste, betrete, stand, zeigeLaden, guthaben: () => guthaben(stand), zuPixel: (wx: number) => ({ x: (wx - kamera + maler.breite / 2) * maler.s, y: (TASTE_Y + 0.5 - maler.oben) * maler.s }) } });

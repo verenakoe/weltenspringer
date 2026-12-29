@@ -14,6 +14,10 @@ Ein Lernspiel für den Browser: Mathematik der 4. Klasse Volksschule (Österreic
 | Bauwelt | Längenmaße, Umfang, Umkehraufgaben, jeweils mit Sachaufgaben | Ziffernblöcke |
 | Marktwelt | Schlussrechnung, Sachaufgaben zu allen vier Grundrechnungsarten und zum Runden | Ziffernblöcke |
 
+- Je Rechenraum zwei Aufgaben, im versteckten Raum eine. Die zweite hat möglichst eine andere Fragestellung.
+- Eingabe: Blöcke und Wolken antippen, von unten dagegen springen oder am Computer die Zifferntasten.
+- Laden: Tropfen vom Weg und für gelöste Aufgaben (10 beim 1. Versuch, 5 beim 2.) zahlen Mäntel, Hüte und Spuren. Beim Kauf rechnet das Kind selbst aus, was übrig bleibt. Der Schmuck bringt keinen Vorteil.
+
 ## Entwickeln
 
 ```
@@ -28,6 +32,7 @@ npm run build:datei  # alles in einer HTML-Datei, dist-datei/index.html
 
 - `src/level.ts`: Aufbau der Welten. `src/physik.ts`: Bewegung, mit den Stellschrauben für das Sprunggefühl in `GEFUEHL`.
 - `src/raum.ts`: welche Aufgabe in welchem Raum liegt. `src/zeichnen.ts`: Aussehen der Welten.
+- `src/laden.ts`: Waren und die Rechnung beim Kauf. `src/stand.ts`: Spielstand, Statistikbuch, Guthaben.
 - `src/aufgaben-welt.ts`: Aufgaben für Wolkenwelt, Bauwelt und Marktwelt. `src/loeser-welt.ts`: ihr unabhängiger Löser, er liest nur den Text.
 - `src/kern/`: Aufgabengeneratoren, Löser und Kästchenraster aus dem Schwesterspiel Mathe-Fußball, unverändert übernommen.
 - Ein Test in `tests/raum.test.ts` prüft, dass die Pflichträume den ganzen Stoff abdecken, ohne den versteckten Raum.

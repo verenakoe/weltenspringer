@@ -1,6 +1,6 @@
 /** Eigene Sachaufgaben für Bauwelt und Marktwelt. Jede wird vor dem Anzeigen vom Löser in loeser-welt.ts nachgerechnet. */
 import { f, zahlwortTeile } from './kern/core/format';
-import { division, multiplikation } from './kern/core/schriftlich';
+import { division, multiplikation, subtraktion } from './kern/core/schriftlich';
 import type { Aufgabe, Block } from './kern/core/typen';
 import { Zufall } from './kern/core/zufall';
 
@@ -16,7 +16,7 @@ const zahl = (wert: number, einheit: string): Pick<Aufgabe, 'eingabe' | 'antwort
 /* ---------- Bauwelt: Umfang und Umkehraufgaben ---------- */
 
 function seiten(z: Zufall): [number, number] {
-  const l = z.zahl(14, 68);
+  const l = z.zahl(86, 480);
   return [l, z.zahl(Math.ceil(l * 0.4), l - 3)];
 }
 const umfangSchritte = (l: number, b: number, e: string): Block[] => [
@@ -34,7 +34,7 @@ export const umfangRechteck: Gen = (z) => {
 };
 
 export const umfangQuadrat: Gen = (z) => {
-  const s = z.zahl(13, 96);
+  const s = z.zahl(113, 960);
   return {
     text: [`Der quadratische ${z.aus(['Lagerplatz', 'Sandplatz', 'Kranplatz'])} hat eine Seitenlänge von ${s} m. Rundherum wird ein Absperrband gespannt.`, 'Wie viele Meter Band werden gebraucht?'],
     skizze: { oben: `${s} m`, seite: `${s} m` }, ...zahl(4 * s, 'm'),
@@ -44,7 +44,7 @@ export const umfangQuadrat: Gen = (z) => {
 
 export const umkehr: Gen = (z) => {
   if (z.ja(0.3)) {
-    const s = z.zahl(13, 96), u = 4 * s;
+    const s = z.zahl(113, 960), u = 4 * s;
     return {
       text: [`Ein quadratischer Bauplatz hat einen Umfang von ${f(u)} m.`, 'Wie lang ist eine Seite?'],
       skizze: { oben: '?', seite: '?' }, ...zahl(s, 'm'),
@@ -90,7 +90,7 @@ export const umfangZusatz: Gen = (z) => {
       loesung: [angabe, text('Gebraucht werden eine Länge und zwei Breiten.'), rechnung(`2 · ${b}`, 2 * b, 'm'), rechnung(`${l} + ${f(2 * b)}`, erg, 'm'), text(`Antwort: Es werden ${f(erg)} m Zaun gebraucht.`)],
     };
   }
-  const p = z.zahl(3, 9);
+  const p = z.zahl(3, Math.min(9, Math.floor(10000 / u)));
   return {
     text: [`${kopf} Rundherum kommt ein Bauzaun. 1 m Zaun kostet ${p} Münzen.`, 'Wie viele Münzen kostet der ganze Zaun?'], skizze, ...zahl(u * p, 'Münzen'),
     loesung: [angabe, ...umfangSchritte(l, b, 'm'), rechnung(`${f(u)} · ${p}`, u * p, 'Münzen'), text(`Antwort: Der Zaun kostet ${f(u * p)} Münzen.`)],
@@ -243,3 +243,11 @@ export const nachbar: Gen = (z) => {
     };
   }
 };
+
+/* ---------- Laden: Wer kauft, rechnet ---------- */
+
+/** Beim Kauf rechnet er selbst aus, wie viele Tropfen bleiben. */
+export const kaufRechnung = (haben: number, preis: number, ding: string): Roh => ({
+  text: [`Du hast ${f(haben)} Tropfen. ${ding} kostet ${f(preis)} Tropfen.`, 'Wie viele Tropfen bleiben dir?'], ...zahl(haben - preis, 'Tropfen'),
+  loesung: [rechnung(`${f(haben)} − ${f(preis)}`, haben - preis, 'Tropfen'), { art: 'raster', raster: subtraktion(haben, preis) }],
+});

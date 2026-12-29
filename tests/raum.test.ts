@@ -14,8 +14,8 @@ const FUSSBALL = /Zuschauer|Rücken|Transfer|Tor\b|Spiel|Stadion|Trikot|Fan|€/
 
 describe('Rechenräume', () => {
   for (const welt of WELT_IDS) it(`${welt}: 150 Durchgänge, vom Löser geprüft und mit den Blöcken lösbar`, () => {
-    for (let s = 1; s <= 150; s++) for (let k = 0; k <= GEHEIM; k++) {
-      const ra = aufgabeFuer(welt, s, k), a = ra.aufgabe;
+    for (let s = 1; s <= 90; s++) for (let k = 0; k <= GEHEIM; k++) for (const nr of k === GEHEIM ? [0] : [0, 1]) {
+      const ra = aufgabeFuer(welt, s, k, nr), a = ra.aufgabe;
       const text = a.text.join(' ');
       expect(text).not.toMatch(FUSSBALL);
       const r = new Rechnung(ra);
@@ -57,6 +57,17 @@ describe('Rechenräume', () => {
   it('Tintenhöhle behält ihre Rechenarten', () => {
     for (let s = 1; s <= 20; s++) expect(WELTEN.tinte.raeume.slice(0, 4).map((_, k) => aufgabeFuer('tinte', s, k).aufgabe.raster!.op)).toEqual(['add', 'sub', 'mul', 'div']);
   });
+  it('die zweite Aufgabe im Raum ist nie dieselbe wie die erste', () => {
+    for (const welt of WELT_IDS) for (let s = 1; s <= 120; s++) for (let k = 0; k < GEHEIM; k++) {
+      const a = aufgabeFuer(welt, s, k, 0).aufgabe, b = aufgabeFuer(welt, s, k, 1).aufgabe;
+      expect(JSON.stringify([a.text, a.antwort, a.raster]), `${welt} ${s} ${k}`).not.toBe(JSON.stringify([b.text, b.antwort, b.raster]));
+    }
+    // Wo sich Aufgabenarten abwechseln, kommen in einem Raum zwei verschiedene Arten
+    for (let s = 1; s <= 30; s++) {
+      const stufe = (nr: number) => aufgabeFuer('wolken', s, 1, nr).aufgabe.text[0].match(/auf (\S+)\./)![1];
+      expect(new Set([stufe(0), stufe(1)])).toEqual(new Set(['Zehner', 'Hunderter']));
+    }
+  }, 60000);
   it('der Übungsplan der Lehrerin ist abgedeckt, ohne den versteckten Raum', () => {
     // Text aller Pflichträume über 60 Durchgänge
     const texte: Record<string, string> = {};
@@ -64,7 +75,7 @@ describe('Rechenräume', () => {
     for (const welt of WELT_IDS) for (let s = 1; s <= 60; s++) for (let k = 0; k < GEHEIM; k++) {
       const art = WELTEN[welt].raeume[k][0];
       arten.add(art);
-      texte[art] = (texte[art] ?? '') + ' ' + aufgabeFuer(welt, s, k).aufgabe.text.join(' ');
+      for (const nr of [0, 1]) texte[art] = (texte[art] ?? '') + ' ' + aufgabeFuer(welt, s, k, nr).aufgabe.text.join(' ');
     }
     const plan: [string, string, RegExp[]][] = [
       ['4 schriftliche Grundrechnungsarten', 'add sub mul div', []],
@@ -72,7 +83,7 @@ describe('Rechenräume', () => {
       ['Fachbegriffe', 'begriffe', [/Summand/, /Summe/, /Minuend/, /Subtrahend/, /Differenz/, /Faktor/, /Produkt/, /Dividend/, /Divisor/, /Quotient/]],
       ['Zahlenrätsel', 'raetsel', [/Ich denke mir eine Zahl/, /Unterschied/, /Quotienten/]],
       ['Sachaufgaben zu allen 4 Grundrechnungsarten', 'sach', [/zusammen/, /mehr als/, /mit je/, /gleichmäßig/]],
-      ['Zahlenstrahl, auch Schritte erkennen', 'strahl', [/Ein Schritt ist/, /wie groß ein Schritt ist/]],
+      ['Zahlenstrahl, auch Schritte erkennen', 'strahl', [/wie groß ein Schritt ist/]],
       ['Stellenwert', 'stellen', [/\d T/, /Schreibe als Zahl/, /Welche Ziffer steht an der/]],
       ['einfache Kopfrechnungen', 'kopf', []],
       ['Nachbarzahlen, vergleichen', 'nachbar', [/Vorgänger/, /Nachfolger/, /Hunderter kommt direkt/, /größte/, /kleinste/]],

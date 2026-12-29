@@ -1,11 +1,15 @@
 /** Eine Aufgabe im Rechenraum: Eingabe über Blöcke, zwei Versuche, danach der Rechenweg. */
 import { chance, istRichtig } from './kern/core/aufgaben';
+import { pruefe } from './kern/core/loeser';
 import { f } from './kern/core/format';
 import type { Antwort, Aufgabe, Rechenart } from './kern/core/typen';
 import { Zufall, ableiten } from './kern/core/zufall';
 import { nachbar, sachLeicht, sachSchwer, schluss, stellenwert, umfangQuadrat, umfangRechteck, umfangZusatz, umkehr, umkehrGemischt, zweiSchritte, type Roh } from './aufgaben-welt';
 import { GEHEIM, type Taste, type WeltId } from './level';
 import { pruefeWelt } from './loeser-welt';
+
+/** Erzeugt die Aufgabe eines Raums. w wählt bei mehreren Aufgabenarten aus, ohne Angabe entscheidet der Startwert. */
+type Erzeuger = (s: number, w?: number) => RaumAufgabe;
 
 /** Sprungziele auf einem Zahlenstrahl: eine Wolke je Teilstrich. */
 export interface Wolken { n: number; richtig: number; marken: { i: number; text: string }[] }
@@ -30,10 +34,21 @@ function eigene(gen: (z: Zufall) => Roh, startwert: number): Aufgabe {
   throw new Error(`Keine gültige Aufgabe: ${grund}`);
 }
 
-const klecks = (op: Rechenart) => (s: number): RaumAufgabe => ({ aufgabe: finde('klecks', op === 'add' || op === 'sub' ? 'elfer' : 'weit', s, (a) => a.raster!.op === op) });
+const klecks = (op: Rechenart): Erzeuger => (s) => {
+  if (op === 'mul' || op === 'div') return { aufgabe: finde('klecks', 'weit', s, (a) => a.raster!.op === op) };
+  // Addition und Subtraktion: vier Kleckse statt zwei. Der Löser des Kerns prüft, dass die Aufgabe eindeutig bleibt.
+  for (let i = 0; i < 200; i++) {
+    const a = finde('klecks', 'elfer', ableiten(s, 31, i), (x) => x.raster!.op === op), r = a.raster!, z = new Zufall(ableiten(s, 32, i));
+    const kleckse = z.mische(Object.entries(r.zeilen).filter(([name]) => name !== 'rest').flatMap(([, idx]) => idx)).slice(0, 4);
+    kleckse.sort((x, y) => r.zellen[x].r - r.zellen[y].r || r.zellen[x].c - r.zellen[y].c);
+    const neu: Aufgabe = { ...a, eingabe: { art: 'klecks', kleckse }, antwort: { art: 'klecks', ziffern: kleckse.map((k) => Number(r.zellen[k].z)) }, papier: true };
+    if (!pruefe(neu)) return { aufgabe: neu };
+  }
+  throw new Error('Keine eindeutige Klecksaufgabe');
+};
 const fertig = (typ: 'laengen' | 'kopf' | 'raetsel' | 'begriffe', schuss: 'elfer' | 'weit', passt: (a: Aufgabe) => boolean = () => true) => (s: number): RaumAufgabe => ({ aufgabe: finde(typ, schuss, s, (a) => a.eingabe.art === 'zahlen' && passt(a)) });
 /** Wählt je Durchgang eine von mehreren Aufgabenarten, damit über mehrere Runden alles vorkommt. */
-const eine = (...wahl: ((s: number) => RaumAufgabe)[]) => (s: number): RaumAufgabe => wahl[s % wahl.length](s);
+const eine = (...wahl: Erzeuger[]): Erzeuger => (s, w = s) => wahl[w % wahl.length](s, w);
 const KETTE = /^Du erhältst meine Zahl/;
 const selbst = (gen: (z: Zufall) => Roh) => (s: number): RaumAufgabe => ({ aufgabe: eigene(gen, s) });
 
@@ -77,7 +92,7 @@ const rundenZT = (s: number): RaumAufgabe => {
 export interface Welt {
   id: WeltId; name: string; stoff: string; geschichte: string;
   /** Sieben Räume, der letzte ist der versteckte. Je Raum: Schlüssel fürs Statistikbuch und Aufgabe. */
-  raeume: [art: string, bau: (startwert: number) => RaumAufgabe][];
+  raeume: [art: string, bau: Erzeuger][];
   /** Zeilen im Statistikbuch. */
   arten: [art: string, name: string][];
 }
@@ -86,32 +101,48 @@ export const WELTEN: Record<WeltId, Welt> = {
     id: 'tinte', name: 'Tintenhöhle', stoff: 'Schriftliches Rechnen, Fachbegriffe, Zahlenrätsel',
     geschichte: 'Die Tinte hat Ziffern in den Rechnungen verdeckt. Finde sie, dann wird die Höhle wieder bunt.',
     raeume: [['add', klecks('add')], ['sub', klecks('sub')], ['mul', klecks('mul')], ['div', klecks('div')], ['begriffe', fertig('begriffe', 'weit')],
-      ['raetsel', eine(fertig('raetsel', 'elfer'), fertig('raetsel', 'weit', (a) => !KETTE.test(a.text[0])))], ['raetsel', fertig('raetsel', 'weit', (a) => KETTE.test(a.text[0]))]],
+      ['raetsel', eine(fertig('raetsel', 'elfer'), fertig('raetsel', 'weit', (a) => !KETTE.test(a.text[0])), fertig('raetsel', 'weit', (a) => KETTE.test(a.text[0])))], ['raetsel', fertig('raetsel', 'weit', (a) => KETTE.test(a.text[0]))]],
     arten: [['add', 'Addition'], ['sub', 'Subtraktion'], ['mul', 'Multiplikation'], ['div', 'Division'], ['begriffe', 'Fachbegriffe'], ['raetsel', 'Zahlenrätsel']],
   },
   wolken: {
     id: 'wolken', name: 'Wolkenwelt', stoff: 'Zahlenstrahl, Runden, Stellenwert, Nachbarzahlen, Kopfrechnen',
     geschichte: 'Über jedem Strich des Zahlenstrahls hängt eine Wolke. Spring gegen die richtige.',
-    raeume: [['strahl', eine(strahl('weit'), strahl('elfer'), strahl('weit'))], ['runden', eine(runden('Zehner'), runden('Hunderter'))], ['stellen', selbst(stellenwert)],
-      ['runden', eine(runden('Tausender'), rundenZT, runden('Tausender'))], ['nachbar', selbst(nachbar)], ['kopf', fertig('kopf', 'elfer')], ['kopf', fertig('kopf', 'weit')]],
+    raeume: [['strahl', strahl('weit')], ['runden', eine(runden('Zehner'), runden('Hunderter'))], ['stellen', selbst(stellenwert)],
+      ['runden', eine(runden('Tausender'), rundenZT, runden('Tausender'))], ['nachbar', selbst(nachbar)], ['kopf', fertig('kopf', 'weit')], ['kopf', fertig('kopf', 'weit')]],
     arten: [['strahl', 'Zahlenstrahl'], ['runden', 'Runden'], ['stellen', 'Stellenwert, Zahlwort'], ['nachbar', 'Nachbarzahlen, Vergleichen'], ['kopf', 'Kopfrechnen']],
   },
   bau: {
     id: 'bau', name: 'Bauwelt', stoff: 'Längenmaße, Umfang, Umkehraufgaben',
     geschichte: 'Auf der Baustelle muss jedes Maß stimmen. Rechne nach, dann geht es weiter.',
-    raeume: [['laengen', fertig('laengen', 'elfer')], ['umfang', eine(selbst(umfangRechteck), selbst(umfangQuadrat))], ['laengen', fertig('laengen', 'weit')], ['umfang', selbst(umfangZusatz)], ['umkehr', selbst(umkehr)], ['umkehr', selbst(umkehrGemischt)], ['umfang', selbst(umfangZusatz)]],
+    raeume: [['laengen', fertig('laengen', 'weit')], ['umfang', eine(selbst(umfangRechteck), selbst(umfangQuadrat))], ['laengen', fertig('laengen', 'weit')], ['umfang', selbst(umfangZusatz)], ['umkehr', selbst(umkehr)], ['umkehr', selbst(umkehrGemischt)], ['umfang', selbst(umfangZusatz)]],
     arten: [['laengen', 'Längenmaße'], ['umfang', 'Umfang'], ['umkehr', 'Umkehraufgabe']],
   },
   markt: {
     id: 'markt', name: 'Marktwelt', stoff: 'Schlussrechnung, Sachaufgaben',
     geschichte: 'Am Markt wird gerechnet: Was kostet eines, was kosten viele? Der richtige Betrag öffnet den Weg.',
-    raeume: [['schluss', selbst(schluss('eins', 'viele', false))], ['schluss', selbst(schluss('viele', 'eins', false))], ['schluss', selbst(schluss('viele', 'viele', false))], ['sach', selbst(sachLeicht)],
+    raeume: [['schluss', selbst(schluss('eins', 'viele', true))], ['schluss', selbst(schluss('viele', 'eins', true))], ['schluss', selbst(schluss('viele', 'viele', true))], ['sach', selbst(sachLeicht)],
       ['schluss', eine(selbst(schluss('viele', 'viele', true)), selbst(schluss('viele', 'eins', true)), selbst(schluss('eins', 'viele', true)))], ['sach', selbst(sachSchwer)], ['sach', selbst(zweiSchritte)]],
     arten: [['schluss', 'Schlussrechnung'], ['sach', 'Sachaufgabe']],
   },
 };
 
-export const aufgabeFuer = (welt: WeltId, startwert: number, raum: number): RaumAufgabe => WELTEN[welt].raeume[raum][1](ableiten(startwert, raum, raum === GEHEIM ? 77 : 0));
+const gleich = (a: Aufgabe, b: Aufgabe) => a.text.join('|') === b.text.join('|') && JSON.stringify(a.antwort) === JSON.stringify(b.antwort) && JSON.stringify(a.raster ?? 0) === JSON.stringify(b.raster ?? 0);
+/** nr = 0 oder 1: erste oder zweite Aufgabe im Raum. Die zweite nimmt die nächste Aufgabenart und ist nie dieselbe Aufgabe. */
+export function aufgabeFuer(welt: WeltId, startwert: number, raum: number, nr = 0): RaumAufgabe {
+  const gen = WELTEN[welt].raeume[raum][1], basis = ableiten(startwert, raum, raum === GEHEIM ? 77 : 0);
+  const erste = gen(basis, basis);
+  if (!nr) return erste;
+  // Möglichst auch eine andere Fragestellung, nicht nur andere Zahlen
+  const form = (a: Aufgabe) => a.text.join('|').replace(/[\d\u202f]+/g, '#');
+  let zweite: RaumAufgabe | null = null;
+  for (let i = 0; i < 40; i++) {
+    const x = gen(ableiten(basis, 1000 + nr, i), basis + nr);
+    if (gleich(erste.aufgabe, x.aufgabe)) continue;
+    zweite ??= x;
+    if (x.aufgabe.raster || i >= 6 || form(x.aufgabe) !== form(erste.aufgabe)) return form(x.aufgabe) !== form(erste.aufgabe) ? x : zweite;
+  }
+  return zweite ?? erste;
+}
 
 export type Ergebnis = 'erster' | 'zweiter' | 'gezeigt';
 export type Folge = 'eingabe' | 'unvollstaendig' | 'nochmal' | 'richtig' | 'zeigen' | 'nichts';

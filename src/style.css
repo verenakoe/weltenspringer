@@ -74,3 +74,23 @@ tr.gruppe th { text-align: left; padding-top: 12px; font: 800 16px Grandstander,
 @media (max-width: 700px) { .kennzahlen { grid-template-columns: repeat(2, minmax(0, 1fr)); } .heft-tafel { max-width: calc(100vw - 190px); } .wert { min-height: 32px; font-size: 14px; } }
 @media (max-height: 480px) { .kopf { font-size: 14px; } .hinweis { font-size: 12px; } .heft-tafel { padding: 4px 12px 6px; gap: 2px; } body { font-size: 16px; } .tafel { gap: 8px; } }
 @media (prefers-reduced-motion: reduce) { .klecks.aktiv svg { animation: none; } }
+
+/* Zweite Aufgabe im Raum */
+.lob { color: #128a52; font-weight: 700; font-size: 16px; text-align: center; }
+
+/* Laden */
+.tafel h2 { margin: 0 0 6px; font: 800 20px/1.1 Grandstander, sans-serif; color: var(--stift); }
+.beutel { display: flex; align-items: center; gap: 8px; font: 800 24px/1.1 Grandstander, sans-serif; }
+.waren { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 10px; }
+.ware { display: grid; justify-items: center; gap: 3px; padding: 8px 6px 10px; border: 3px solid var(--tinte); border-radius: 16px; background: #fff; text-align: center; }
+.ware.an { background: #fff3c4; box-shadow: inset 0 0 0 3px var(--gelb); }
+.ware strong { font-size: 16px; line-height: 1.15; } .preis { display: flex; align-items: center; gap: 3px; font-weight: 700; font-size: 15px; } .preis .bild { width: 18px; height: 18px; }
+.traegt, .fehlt { min-height: 44px; display: grid; place-items: center; font-size: 14px; font-weight: 700; } .fehlt { color: #7c7f96; } .traegt { color: #128a52; }
+.ware .klein { min-height: 44px; } .klein.kauf { background: var(--gelb); }
+.vorschau { position: static; inset: auto; width: 54px; height: 65px; touch-action: auto; } .kaufkopf .vorschau { width: 100px; height: 120px; flex: none; }
+.spurbild { width: 54px; height: 65px; border-radius: 12px; background: radial-gradient(circle at 25% 70%, var(--a) 0 5px, transparent 6px), radial-gradient(circle at 50% 45%, var(--b) 0 6px, transparent 7px), radial-gradient(circle at 75% 25%, var(--a) 0 4px, transparent 5px), #2a2150; }
+.spurbild.keine { --a: transparent; --b: transparent; background: #e9e6f5; } .spurbild.blasen { --a: #9be4f2; --b: #fff; } .spurbild.sterne { --a: #ffd21f; --b: #fff3a8; } .spurbild.konfetti { --a: #ff7352; --b: #2fbd73; }
+.kaufkopf { display: flex; align-items: center; gap: 16px; }
+.ziffern { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; max-width: 520px; }
+.ztaste { min-height: 58px; border: 3px solid var(--tinte); border-radius: 14px; background: #fff; font: 800 26px/1 Grandstander, sans-serif; box-shadow: 0 4px 0 var(--tinte); }
+.ztaste:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--tinte); } .ztaste.ok { background: #2fbd73; color: #fff; } .ztaste.weg { background: #ffd9d2; }

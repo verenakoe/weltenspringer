@@ -33,6 +33,10 @@ export interface Level {
 
 export const RAEUME = 6;
 export const GEHEIM = RAEUME;
+/** Zwei Aufgaben je Rechenraum, eine im versteckten Raum. */
+export const AUFGABEN = 2 * RAEUME + 1;
+export const aufgabenVon = (raum: number): number[] => (raum === GEHEIM ? [AUFGABEN - 1] : [2 * raum, 2 * raum + 1]);
+export const raumVon = (aufgabe: number): number => Math.min(GEHEIM, Math.floor(aufgabe / 2));
 export const TASTEN = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'weg', 'ok'] as const;
 export type Taste = (typeof TASTEN)[number];
 export const TASTE_Y = 7.1;
