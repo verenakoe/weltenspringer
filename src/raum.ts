@@ -4,7 +4,7 @@ import { pruefe } from './kern/core/loeser';
 import { f } from './kern/core/format';
 import type { Antwort, Aufgabe, Rechenart } from './kern/core/typen';
 import { Zufall, ableiten } from './kern/core/zufall';
-import { nachbar, sachLeicht, sachSchwer, schluss, stellenwert, umfangQuadrat, umfangRechteck, umfangZusatz, umkehr, umkehrGemischt, zweiSchritte, type Roh } from './aufgaben-welt';
+import { nachbar, rundenGrenze, rundenZehntausender, sachLeicht, sachSchwer, schluss, stellenwert, umfangQuadrat, umfangRechteck, umfangZusatz, umkehr, umkehrGemischt, zweiSchritte, type Roh } from './aufgaben-welt';
 import { GEHEIM, type Taste, type WeltId } from './level';
 import { pruefeWelt } from './loeser-welt';
 
@@ -66,28 +66,8 @@ const strahl = (schuss: 'elfer' | 'weit') => (s: number): RaumAufgabe => {
     wolken: { n, richtig: ziel - ab, marken },
   };
 };
-/** Runden: Auf dem Strahl stehen alle Zehner, Hunderter oder Tausender der Umgebung. */
-const runden = (stufe: 'Zehner' | 'Hunderter' | 'Tausender') => (s: number): RaumAufgabe => {
-  const a = finde('runden', stufe === 'Tausender' ? 'weit' : 'elfer', s, (x) => x.eingabe.art === 'zahlen' && x.text[0].endsWith(`auf ${stufe}.`));
-  const u = { Zehner: 10, Hunderter: 100, Tausender: 1000 }[stufe], wert = (a.antwort as { werte: { wert: number }[] }).werte[0].wert;
-  const zahl = Number(a.text[0].replace(/\u202f/g, '').match(/\d+/)![0]), von = Math.floor(zahl / (10 * u)) * 10 * u;
-  return rundenRaum(a, a.text[0], Array.from({ length: 11 }, (_, i) => von + i * u), wert);
-};
-function rundenRaum(a: Aufgabe, frage: string, werte: number[], wert: number): RaumAufgabe {
-  return {
-    aufgabe: { ...a, text: [frage, 'Spring gegen die Wolke über der gerundeten Zahl.'], eingabe: { art: 'wahl', optionen: werte.map(f), mehrfach: false }, antwort: { art: 'wahl', idx: [werte.indexOf(wert)] } },
-    wolken: { n: werte.length, richtig: werte.indexOf(wert), marken: werte.map((v, i) => ({ i, text: f(v) })) },
-  };
-}
-/** Runden auf Zehntausender: Auf dem Strahl von 0 bis 10 000 passen nur die beiden Enden. */
-const rundenZT = (s: number): RaumAufgabe => {
-  const z = new Zufall(s), n = z.zahl(1012, 9890), stelle = Math.floor(n / 1000), wert = stelle >= 5 ? 10000 : 0;
-  const a: Aufgabe = {
-    typ: 'runden', startwert: s, titel: '', text: [], eingabe: { art: 'wahl', optionen: [], mehrfach: false }, antwort: { art: 'wahl', idx: [] },
-    loesung: [{ art: 'text', text: `Schau auf die Tausenderstelle: Dort steht ${stelle}. ${stelle >= 5 ? 'Ab 5 wird aufgerundet.' : 'Bis 4 wird abgerundet.'}` }, { art: 'text', text: `${f(n)} ≈ ${f(wert)}` }],
-  };
-  return rundenRaum(a, `Runde ${f(n)} auf Zehntausender.`, Array.from({ length: 11 }, (_, i) => i * 1000), wert);
-};
+/** Runden: Die gerundete Zahl wird eingetippt, nicht ausgewählt. */
+const runden = (stufe: 'Zehner' | 'Hunderter' | 'Tausender'): Erzeuger => (s) => ({ aufgabe: finde('runden', stufe === 'Tausender' ? 'weit' : 'elfer', s, (x) => x.eingabe.art === 'zahlen' && x.text[0].endsWith(`auf ${stufe}.`)) });
 
 export interface Welt {
   id: WeltId; name: string; stoff: string; geschichte: string;
@@ -106,9 +86,9 @@ export const WELTEN: Record<WeltId, Welt> = {
   },
   wolken: {
     id: 'wolken', name: 'Wolkenwelt', stoff: 'Zahlenstrahl, Runden, Stellenwert, Nachbarzahlen, Kopfrechnen',
-    geschichte: 'Über jedem Strich des Zahlenstrahls hängt eine Wolke. Spring gegen die richtige.',
+    geschichte: 'Hoch über den Wolken geht es um große Zahlen: ablesen, runden, zerlegen und vergleichen.',
     raeume: [['strahl', strahl('weit')], ['runden', eine(runden('Zehner'), runden('Hunderter'))], ['stellen', selbst(stellenwert)],
-      ['runden', eine(runden('Tausender'), rundenZT, runden('Tausender'))], ['nachbar', selbst(nachbar)], ['kopf', fertig('kopf', 'weit')], ['kopf', fertig('kopf', 'weit')]],
+      ['runden', eine(runden('Tausender'), selbst(rundenGrenze), selbst(rundenZehntausender))], ['nachbar', selbst(nachbar)], ['kopf', fertig('kopf', 'weit')], ['kopf', fertig('kopf', 'weit')]],
     arten: [['strahl', 'Zahlenstrahl'], ['runden', 'Runden'], ['stellen', 'Stellenwert, Zahlwort'], ['nachbar', 'Nachbarzahlen, Vergleichen'], ['kopf', 'Kopfrechnen']],
   },
   bau: {

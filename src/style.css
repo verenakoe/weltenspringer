@@ -94,3 +94,5 @@ tr.gruppe th { text-align: left; padding-top: 12px; font: 800 16px Grandstander,
 .ziffern { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; max-width: 520px; }
 .ztaste { min-height: 58px; border: 3px solid var(--tinte); border-radius: 14px; background: #fff; font: 800 26px/1 Grandstander, sans-serif; box-shadow: 0 4px 0 var(--tinte); }
 .ztaste:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--tinte); } .ztaste.ok { background: #2fbd73; color: #fff; } .ztaste.weg { background: #ffd9d2; }
+.angebot { padding: 1px 8px; border-radius: 99px; background: var(--rot); color: #fff; font-size: 12px; font-weight: 700; }
+.dazu { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-weight: 700; font-size: 15px; } .dazu .klein { min-height: 40px; font-size: 14px; padding: 2px 12px; } .klein.gewaehlt { background: var(--gelb); }

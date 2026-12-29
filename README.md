@@ -10,13 +10,13 @@ Ein Lernspiel für den Browser: Mathematik der 4. Klasse Volksschule (Österreic
 | Welt | Stoff | Eingabe |
 |---|---|---|
 | Tintenhöhle | schriftliches Rechnen, Fachbegriffe, Zahlenrätsel | Ziffernblöcke füllen die Kleckse |
-| Wolkenwelt | Zahlenstrahl, Runden auf Z, H, T, ZT, Stellenwert, Zahlwort, Nachbarzahlen, Vergleichen, Kopfrechnen | Sprung gegen die Wolke über der richtigen Zahl, sonst Ziffernblöcke |
+| Wolkenwelt | Zahlenstrahl, Runden auf Z, H, T, ZT, Stellenwert, Zahlwort, Nachbarzahlen, Vergleichen, Kopfrechnen | Zahlenstrahl: Wolke über der richtigen Zahl, sonst Ziffernblöcke |
 | Bauwelt | Längenmaße, Umfang, Umkehraufgaben, jeweils mit Sachaufgaben | Ziffernblöcke |
 | Marktwelt | Schlussrechnung, Sachaufgaben zu allen vier Grundrechnungsarten und zum Runden | Ziffernblöcke |
 
 - Je Rechenraum zwei Aufgaben, im versteckten Raum eine. Die zweite hat möglichst eine andere Fragestellung.
 - Eingabe: Blöcke und Wolken antippen, von unten dagegen springen oder am Computer die Zifferntasten.
-- Laden: Tropfen vom Weg und für gelöste Aufgaben (10 beim 1. Versuch, 5 beim 2.) zahlen Mäntel, Hüte und Spuren. Beim Kauf rechnet das Kind selbst aus, was übrig bleibt. Der Schmuck bringt keinen Vorteil.
+- Laden: Tropfen vom Weg und für gelöste Aufgaben (10 beim 1. Versuch, 5 beim 2.) zahlen Mäntel, Hüte und Spuren. Beim Kauf rechnet das Kind selbst aus, was übrig bleibt, auch für zwei Dinge zusammen. Jeden Tag ist eine Ware um 15 bis 45 Tropfen billiger. Der Schmuck bringt keinen Vorteil.
 
 ## Entwickeln
 

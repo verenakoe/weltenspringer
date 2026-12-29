@@ -7,7 +7,7 @@ import { f as zahl } from './kern/core/format';
 import type { Aufgabe, Block } from './kern/core/typen';
 import { h, knopf, svg } from './kern/ui/dom';
 import { zeichneRaster } from './kern/ui/raster';
-import { GRUPPEN, WAREN, kaufAufgabe, type Ware } from './laden';
+import { GRUPPEN, WAREN, angebotAm, heute, kaufAufgabe, preisHeute, rabattVon, type Ware } from './laden';
 import { AUFGABEN, BODEN, GEHEIM, LEVELS, RAEUME, RAUM_BREITE, TASTEN, TASTE_Y, WELT_IDS, aufgabenVon, raumBei, wahlBloecke, ziffernBloecke, type Bloecke, type Taste, type WeltId } from './level';
 import { DT, neueFigur, schritt, type Ereignis, type Steuerung } from './physik';
 import { Rechnung, WELTEN, aufgabeFuer, type Ergebnis } from './raum';
@@ -280,56 +280,64 @@ function vorschau(kleidung: { farbe: string; hut: string }, px = 110) {
 
 function zeigeLaden() {
   kaufTaste = null;
-  const beutel = guthaben(stand), ld = stand.laden;
+  const beutel = guthaben(stand), ld = stand.laden, ang = angebotAm(heute());
   const gruppen = GRUPPEN.map(([art, titel, ohne]) => {
     const karte = (id: string, name: string, w?: Ware) => {
       const hat = !w || ld.besitz.includes(id), an = ld[art] === id;
       const bild = art === 'spur' ? h('span', { class: 'spurbild ' + (id || 'keine') }) : vorschau({ farbe: art === 'farbe' ? id : ld.farbe, hut: art === 'hut' ? id : ld.hut }, 54);
       const tun = an ? h('span', { class: 'traegt' }, 'Trägst du')
         : hat ? knopf('Anziehen', () => { ld[art] = id; speichere(stand); ton('tropfen'); zeigeLaden(); }, 'klein')
-        : beutel >= w.preis ? knopf('Kaufen', () => zeigeKauf(w), 'klein kauf')
-        : h('span', { class: 'fehlt' }, `Es fehlen ${zahl(w.preis - beutel)}`);
-      return h('div', { class: 'ware' + (an ? ' an' : '') }, bild, h('strong', {}, name), h('span', { class: 'preis' }, w && !hat ? [bild_('tropfen'), zahl(w.preis)] : hat && w ? 'Gehört dir' : 'Immer dabei'), tun);
+        : beutel >= preisHeute(w, ang) ? knopf('Kaufen', () => zeigeKauf(w), 'klein kauf')
+        : h('span', { class: 'fehlt' }, `Es fehlen ${zahl(preisHeute(w, ang) - beutel)}`);
+      const billig = w && !hat && rabattVon(w, ang) ? h('span', { class: 'angebot' }, `Heute ${rabattVon(w, ang)} billiger`) : null;
+      return h('div', { class: 'ware' + (an ? ' an' : '') }, bild, h('strong', {}, name), h('span', { class: 'preis' }, w && !hat ? [bild_('tropfen'), zahl(w.preis)] : hat && w ? 'Gehört dir' : 'Immer dabei'), billig, tun);
     };
     return h('section', {}, h('h2', {}, titel), h('div', { class: 'waren' }, karte('', ohne), ...WAREN.filter((w) => w.art === art).map((w) => karte(w.id, w.name, w))));
   });
   tafel('Laden',
     h('p', { class: 'beutel' }, bild_('tropfen'), `Im Beutel: ${zahl(beutel)} Tropfen`),
-    h('p', {}, `Tropfen liegen am Weg. Jede gelöste Aufgabe bringt ${PRAEMIE.erster} Tropfen, beim 2. Versuch ${PRAEMIE.zweiter}. Wer kauft, rechnet selbst aus, was übrig bleibt.`),
+    h('p', {}, `Tropfen liegen am Weg. Jede gelöste Aufgabe bringt ${PRAEMIE.erster} Tropfen, beim 2. Versuch ${PRAEMIE.zweiter}. Wer kauft, rechnet selbst aus, was übrig bleibt. Jeden Tag ist etwas anderes billiger.`),
     ...gruppen,
     h('div', { class: 'reihe' }, knopf('Zurück', zeigeKarte, 'knopf')));
 }
 
 function zeigeKauf(w: Ware) {
-  const a = kaufAufgabe(guthaben(stand), w);
-  if (!a) return zeigeLaden();
-  const soll = (a.antwort as { werte: { wert: number }[] }).werte[0].wert;
-  let eingabe = '', versuche = 0, hinweis = '';
+  const ang = angebotAm(heute()), beutel = guthaben(stand);
+  // Was er sich zusätzlich noch leisten kann
+  const moeglich = WAREN.filter((o) => o.id !== w.id && !stand.laden.besitz.includes(o.id) && preisHeute(w, ang) + preisHeute(o, ang) <= beutel);
+  let dazu: Ware | null = null, eingabe = '', versuche = 0, hinweis = '';
   const male = () => {
-    tafel(`${w.name} kaufen`,
-      h('div', { class: 'kaufkopf' }, w.art === 'spur' ? h('span', { class: 'spurbild ' + w.id }) : vorschau({ farbe: w.art === 'farbe' ? w.id : stand.laden.farbe, hut: w.art === 'hut' ? w.id : stand.laden.hut }, 70),
+    const waren = dazu ? [w, dazu] : [w], a = kaufAufgabe(beutel, waren, ang);
+    if (!a) return zeigeLaden();
+    const soll = (a.antwort as { werte: { wert: number }[] }).werte[0].wert;
+    const an = (art: 'farbe' | 'hut') => waren.find((x) => x.art === art)?.id ?? stand.laden[art];
+    tafel(dazu ? 'Zwei Dinge kaufen' : `${w.name} kaufen`,
+      h('div', { class: 'kaufkopf' }, vorschau({ farbe: an('farbe'), hut: an('hut') }, 70),
         h('div', { class: 'angaben' }, a.text.map((t) => h('p', { class: 'angabe' }, t)),
           h('p', { class: 'eingabe' }, h('span', { class: 'zahlfeld' }, eingabe ? zahl(Number(eingabe)) : '\u00a0'), h('span', { class: 'einheit' }, 'Tropfen')))),
+      moeglich.length ? h('div', { class: 'dazu' }, h('span', {}, 'Gleich noch etwas dazu?'),
+        moeglich.map((o) => knopf(o.name, () => { dazu = dazu === o ? null : o; eingabe = ''; versuche = 0; hinweis = ''; ton('block'); male(); }, 'klein' + (dazu === o ? ' gewaehlt' : '')))) : null,
       versuche >= 2 ? zeigeLoesung(a.loesung) : null,
       h('p', { class: 'hinweis' + (hinweis ? ' wichtig' : ''), role: 'status' }, hinweis || 'Rechne aus, was dir bleibt. Papier ist erlaubt.'),
       h('div', { class: 'ziffern' }, TASTEN.map((t) => knopf(t === 'weg' ? '⌫' : t === 'ok' ? 'OK' : t, () => druecke(t), 'ztaste' + (t === 'ok' ? ' ok' : t === 'weg' ? ' weg' : '')))),
       h('div', { class: 'reihe' }, knopf('Doch nicht kaufen', zeigeLaden, 'knopf zweit')));
     kaufTaste = druecke;
-  };
-  const druecke = (t: Taste) => {
-    if (t === 'weg') { eingabe = eingabe.slice(0, -1); hinweis = ''; }
-    else if (t !== 'ok') { if (eingabe.length < 5) eingabe = (eingabe === '0' ? '' : eingabe) + t; hinweis = ''; }
-    else if (!eingabe) hinweis = 'Gib zuerst eine Zahl ein.';
-    else if (Number(eingabe) === soll) {
-      const wie: Ergebnis = versuche === 0 ? 'erster' : versuche === 1 ? 'zweiter' : 'gezeigt';
-      kaufe(stand, w.id, w.preis, wie); stand.laden[w.art] = w.id; speichere(stand);
-      ton('richtig'); return zeigeLaden();
-    } else {
-      versuche++; eingabe = ''; ton('falsch');
-      hinweis = versuche === 1 ? 'Das stimmt noch nicht. Rechne in Ruhe nach.' : 'So geht der Rechenweg. Tippe das Ergebnis ein, dann gehört es dir.';
+    function druecke(t: Taste) {
+      if (t === 'weg') { eingabe = eingabe.slice(0, -1); hinweis = ''; }
+      else if (t !== 'ok') { if (eingabe.length < 5) eingabe = (eingabe === '0' ? '' : eingabe) + t; hinweis = ''; }
+      else if (!eingabe) hinweis = 'Gib zuerst eine Zahl ein.';
+      else if (Number(eingabe) === soll) {
+        const wie: Ergebnis = versuche === 0 ? 'erster' : versuche === 1 ? 'zweiter' : 'gezeigt';
+        kaufe(stand, waren.map((x) => x.id), beutel - soll, wie);
+        for (const x of waren) stand.laden[x.art] = x.id;
+        speichere(stand); ton('richtig'); return zeigeLaden();
+      } else {
+        versuche++; eingabe = ''; ton('falsch');
+        hinweis = versuche === 1 ? 'Das stimmt noch nicht. Rechne in Ruhe nach.' : 'So geht der Rechenweg. Tippe das Ergebnis ein, dann gehört es dir.';
+      }
+      if (t !== 'ok') ton('block');
+      male();
     }
-    if (t !== 'ok') ton('block');
-    male();
   };
   male();
 }

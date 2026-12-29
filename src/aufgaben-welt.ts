@@ -244,10 +244,39 @@ export const nachbar: Gen = (z) => {
   }
 };
 
+/** Runden auf Zehntausender: Im Zahlenraum bis 10 000 bleibt nur 0 oder 10 000. */
+export const rundenZehntausender: Gen = (z) => {
+  const n = z.zahl(1012, 9890), stelle = Math.floor(n / 1000), wert = stelle >= 5 ? 10000 : 0;
+  return {
+    text: [`Runde ${f(n)} auf Zehntausender.`], ...ohne(wert),
+    loesung: [text(`Schau auf die Tausenderstelle: Dort steht ${stelle}. ${stelle >= 5 ? 'Ab 5 wird aufgerundet.' : 'Bis 4 wird abgerundet.'}`), text(`${f(n)} ≈ ${f(wert)}`)],
+  };
+};
+
+/** Runden umgekehrt: die kleinste oder größte Zahl, die gerundet eine bestimmte Zahl ergibt. */
+export const rundenGrenze: Gen = (z) => {
+  const [, u, stufe] = z.aus(STELLEN.slice(0, 3)), klein = z.ja(0.5);
+  const ziel = z.zahl(Math.ceil(1000 / u), Math.floor(9000 / u)) * u, wert = klein ? ziel - u / 2 : ziel + u / 2 - 1;
+  return {
+    text: [`Welches ist die ${klein ? 'kleinste' : 'größte'} Zahl, die auf ${stufe} gerundet ${f(ziel)} ergibt?`], ...ohne(wert),
+    loesung: [text(klein ? `Aufgerundet wird ab der Hälfte, also ab ${f(u / 2)} unter ${f(ziel)}.` : `Abgerundet wird bis knapp unter die Hälfte, also bis ${f(u / 2 - 1)} über ${f(ziel)}.`),
+      rechnung(klein ? `${f(ziel)} − ${f(u / 2)}` : `${f(ziel)} + ${f(u / 2 - 1)}`, wert), text(`Probe: ${f(wert)} ≈ ${f(ziel)}, aber ${f(klein ? wert - 1 : wert + 1)} ≈ ${f(klein ? ziel - u : ziel + u)}.`)],
+  };
+};
+
 /* ---------- Laden: Wer kauft, rechnet ---------- */
 
-/** Beim Kauf rechnet er selbst aus, wie viele Tropfen bleiben. */
-export const kaufRechnung = (haben: number, preis: number, ding: string): Roh => ({
-  text: [`Du hast ${f(haben)} Tropfen. ${ding} kostet ${f(preis)} Tropfen.`, 'Wie viele Tropfen bleiben dir?'], ...zahl(haben - preis, 'Tropfen'),
-  loesung: [rechnung(`${f(haben)} − ${f(preis)}`, haben - preis, 'Tropfen'), { art: 'raster', raster: subtraktion(haben, preis) }],
-});
+export interface Posten { name: string; preis: number; rabatt: number }
+/** Beim Kauf rechnet er selbst aus, wie viele Tropfen bleiben: ein oder zwei Dinge, eines davon vielleicht im Angebot. */
+export const kaufRechnung = (haben: number, posten: Posten[]): Roh => {
+  const heute = posten.map((p) => p.preis - p.rabatt), summe = heute.reduce((a, b) => a + b, 0);
+  return {
+    text: [posten.map((p) => `${p.name} kostet ${f(p.preis)} Tropfen.` + (p.rabatt ? ` Heute ist das um ${f(p.rabatt)} Tropfen billiger.` : '')).join(' '), `Du hast ${f(haben)} Tropfen.`, 'Wie viele Tropfen bleiben dir?'],
+    ...zahl(haben - summe, 'Tropfen'),
+    loesung: [
+      ...posten.filter((p) => p.rabatt).map((p) => rechnung(`${f(p.preis)} − ${f(p.rabatt)}`, p.preis - p.rabatt, 'Tropfen', 'Preis heute:')),
+      ...(posten.length > 1 ? [rechnung(heute.map(f).join(' + '), summe, 'Tropfen', 'Zusammen:')] : []),
+      rechnung(`${f(haben)} − ${f(summe)}`, haben - summe, 'Tropfen'), { art: 'raster', raster: subtraktion(haben, summe) },
+    ],
+  };
+};

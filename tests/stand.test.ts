@@ -59,7 +59,7 @@ describe('Spielstand', () => {
     const s = lade(), l = neuerLauf('tinte');
     l.ergebnisse.fill('erster'); s.laeufe.tinte = l;
     expect(guthaben(s)).toBe(10 * AUFGABEN);
-    kaufe(s, 'rot', 85, 'zweiter');
+    kaufe(s, ['rot'], 85, 'zweiter');
     expect(guthaben(s)).toBe(10 * AUFGABEN - 85);
     expect(s.laden.besitz).toEqual(['rot']);
     expect(zeileVon(gesamtBuch(s), 'laden')).toEqual({ erster: 0, zweiter: 1, gezeigt: 0 });

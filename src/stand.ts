@@ -62,8 +62,8 @@ export const zeileVon = (b: Buch, art: string): Zeile => b.aufgaben[art] ?? zeil
 export const guthaben = (s: Stand) => Math.min(9999, gesamtBuch(s).tropfen - s.laden.ausgegeben);
 
 /** Kauf nach richtiger Rechnung. Die Rechnung zählt im Statistikbuch mit. */
-export function kaufe(s: Stand, id: string, preis: number, wie: Ergebnis) {
-  s.laden.ausgegeben += preis; s.laden.besitz.push(id);
+export function kaufe(s: Stand, ids: string[], preis: number, wie: Ergebnis) {
+  s.laden.ausgegeben += preis; s.laden.besitz.push(...ids);
   (s.buch.aufgaben.laden ??= zeile())[wie]++;
 }
 
