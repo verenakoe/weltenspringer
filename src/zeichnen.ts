@@ -1,5 +1,5 @@
 /** Zeichnet die Höhle auf die Leinwand. Alle Koordinaten in Kästchen. */
-import { BODEN, GEHEIM, HOEHE, RAUM_BREITE, TASTEN, TASTE_Y, TUER_OBEN, abschnittBei, type Level, type WeltId } from './level';
+import { BODEN, BONUS, BONUS_AB, GEHEIM, HOEHE, RAUM_BREITE, TASTEN, TASTE_Y, TUER_OBEN, abschnittBei, type Level, type WeltId } from './level';
 import { lage, type Figur } from './physik';
 
 type RGB = [number, number, number];
@@ -70,7 +70,17 @@ export interface Szene {
   tropfen: Set<number>; sterne: Set<number>;
   stoss: number[]; gewackelt: number[]; funken: Funke[];
   jubel: boolean;
+  kleidung: Kleidung;
+  /** Genug Sterne für die Bonusstrecke. */
+  bonusOffen: boolean;
 }
+/** Schmuck aus dem Laden. Leerer Text = gelber Mantel, kein Hut. */
+export interface Kleidung { farbe: string; hut: string }
+/** Mantel, Naht, Ärmel. */
+const MANTEL: Record<string, [string, string, string]> = {
+  '': ['#ffc928', '#d99a06', '#f0b010'], rot: ['#ff6b5a', '#c13c2c', '#ee5544'], gruen: ['#4ccf82', '#1f9151', '#35b86c'],
+  blau: ['#5aa2ff', '#2c66c4', '#4590f0'], lila: ['#a47cf5', '#6a40c0', '#9066e8'], rosa: ['#ff8fc2', '#cf4f8a', '#f579b0'],
+};
 
 export class Maler {
   c: CanvasRenderingContext2D;
@@ -132,7 +142,7 @@ export class Maler {
   private see(z: Szene, th: Thema, x0: number, x1: number) {
     const { c } = this, { l } = z;
     for (let x = x0; x <= x1; x++) {
-      if (x < 0 || x >= l.ende || l.karte[(HOEHE - 1) * l.breite + x] === 1) continue;
+      if (x < 0 || x >= l.breite || l.karte[(HOEHE - 1) * l.breite + x] === 1) continue;
       const welle = (q: number) => 11.65 + Math.sin(q * 1.7 + z.t * 2) * 0.09 + Math.sin(q * 0.9 - z.t * 1.3) * 0.06;
       const g = c.createLinearGradient(0, 11.6, 0, 13);
       g.addColorStop(0, th.see[0]); g.addColorStop(1, th.see[1]);
@@ -202,7 +212,7 @@ export class Maler {
 
   private raum(z: Szene, th: Thema, r: number, i: number) {
     const { c } = this, auf = z.geloest[i], aktiv = z.raum === i;
-    if (i !== GEHEIM) {
+    if (i < GEHEIM) {
       // Türwächter, zerfließt nach dem Lösen
       const k = auf === null ? 0 : Math.min(1, auf / 0.7);
       if (k < 1) {
@@ -297,6 +307,14 @@ export class Maler {
     if (da(l.tor.x)) strudel(c, l.tor.x, l.tor.y, t, z.geloest[GEHEIM] === null ? '#f5a30a' : '#9aa0b5');
     const r = l.raeume[GEHEIM];
     if (da(r + 2)) strudel(c, r + 1.9, BODEN, t, '#f5a30a');
+    // Bonusstrudel: grau, bis genug Sterne da sind
+    const bo = l.bonus, fertig = z.geloest[BONUS] !== null;
+    if (da(bo.tor.x)) {
+      strudel(c, bo.tor.x, bo.tor.y, t, z.bonusOffen && !fertig ? '#ffd21f' : '#9aa0b5');
+      c.fillStyle = TINTE; c.textAlign = 'center'; c.textBaseline = 'middle';
+      schrift(c, fertig ? 'Bonus geschafft' : z.bonusOffen ? 'Bonus' : `Bonus ab ${BONUS_AB} Sternen`, bo.tor.x, bo.tor.y - 2.5, 0.42, '800', 'Grandstander');
+    }
+    if (da(bo.zurueck.x)) strudel(c, bo.zurueck.x, BODEN, t, '#f5a30a');
     if (da(l.ziel)) this.zielfass(l.ziel, t, z.jubel, z.welt === 'tinte');
   }
 
@@ -315,7 +333,8 @@ export class Maler {
     c.fillStyle = TINTE; c.textAlign = 'center'; c.textBaseline = 'middle'; schrift(c, 'ZIEL', x + 1.5, BODEN - 0.59, 0.44, '800', 'Grandstander');
   }
 
-  private held(z: Szene) {
+  held(z: Pick<Szene, 'figur' | 't' | 'x' | 'y' | 'quetsch' | 'jubel' | 'kleidung'>) {
+    const [mantel, naht, aermel] = MANTEL[z.kleidung.farbe] ?? MANTEL[''];
     const { c } = this, f = z.figur, t = z.t;
     const lauf = f.boden && Math.abs(f.vx) > 0.5, schwung = lauf ? Math.sin(z.x * 2.6) : 0;
     c.save(); c.translate(z.x, z.y);
@@ -334,10 +353,26 @@ export class Maler {
     c.fillStyle = '#f54d98'; c.beginPath(); c.roundRect(-0.58, -0.8, 0.35, 0.48, 0.13); c.fill(); c.stroke();
     // Regenmantel mit spitzer Kapuze
     const zipfel = Math.max(-0.12, Math.min(0.16, -f.vx * 0.012)) , hoch = f.boden ? 0 : Math.max(-0.1, Math.min(0.1, f.vy * 0.008));
-    c.fillStyle = '#ffc928'; c.beginPath();
+    c.fillStyle = mantel; c.beginPath();
     c.moveTo(-0.44, -0.22); c.quadraticCurveTo(0, -0.12, 0.44, -0.22); c.lineTo(0.36, -0.66);
     c.bezierCurveTo(0.52, -1.1, 0.26, -1.32, 0.02 + zipfel, -1.46 - hoch); c.bezierCurveTo(-0.28, -1.32, -0.52, -1.1, -0.36, -0.66); c.closePath(); c.fill(); c.stroke();
-    c.strokeStyle = '#d99a06'; c.lineWidth = 0.05; c.beginPath(); c.moveTo(0.12, -0.62); c.lineTo(0.14, -0.24); c.stroke();
+    c.strokeStyle = naht; c.lineWidth = 0.05; c.beginPath(); c.moveTo(0.12, -0.62); c.lineTo(0.14, -0.24); c.stroke();
+    // Hut auf der Kapuzenspitze
+    const hx = 0.02 + zipfel, hy = -1.46 - hoch;
+    c.strokeStyle = TINTE; c.lineWidth = 0.065;
+    if (z.kleidung.hut === 'bommel') { c.fillStyle = '#fff'; c.beginPath(); c.arc(hx, hy - 0.04, 0.15, 0, 7); c.fill(); c.stroke(); }
+    else if (z.kleidung.hut === 'zylinder') {
+      c.fillStyle = '#3b2fb5'; c.beginPath(); c.roundRect(hx - 0.21, hy - 0.4, 0.42, 0.5, 0.04); c.fill(); c.stroke();
+      c.fillStyle = '#f54d98'; c.fillRect(hx - 0.21, hy - 0.02, 0.42, 0.09);
+      c.fillStyle = '#3b2fb5'; c.beginPath(); c.roundRect(hx - 0.34, hy + 0.07, 0.68, 0.1, 0.05); c.fill(); c.stroke();
+    } else if (z.kleidung.hut === 'krone') {
+      c.fillStyle = '#ffd21f'; c.beginPath(); c.moveTo(hx - 0.28, hy + 0.14); c.lineTo(hx - 0.32, hy - 0.26); c.lineTo(hx - 0.14, hy - 0.06); c.lineTo(hx, hy - 0.34); c.lineTo(hx + 0.14, hy - 0.06); c.lineTo(hx + 0.32, hy - 0.26); c.lineTo(hx + 0.28, hy + 0.14); c.closePath(); c.fill(); c.stroke();
+      c.fillStyle = '#f54d98'; c.beginPath(); c.arc(hx, hy + 0.02, 0.05, 0, 7); c.fill();
+    } else if (z.kleidung.hut === 'propeller') {
+      c.fillStyle = '#ff7352'; c.beginPath(); c.arc(hx, hy + 0.12, 0.24, Math.PI, 0); c.closePath(); c.fill(); c.stroke();
+      c.beginPath(); c.moveTo(hx, hy - 0.12); c.lineTo(hx, hy - 0.3); c.stroke();
+      c.fillStyle = '#12abc4'; c.beginPath(); c.ellipse(hx, hy - 0.32, 0.06 + 0.3 * Math.abs(Math.cos(t * 11)), 0.06, 0, 0, 7); c.fill(); c.stroke();
+    }
     // Gesicht
     c.strokeStyle = TINTE; c.lineWidth = 0.065; c.fillStyle = '#f3b98f'; c.beginPath(); c.ellipse(0.1, -0.92, 0.29, 0.25, 0, 0, 7); c.fill(); c.stroke();
     c.fillStyle = '#7a4326'; c.beginPath(); c.moveTo(-0.13, -1.02); c.quadraticCurveTo(0.1, -1.24, 0.33, -1.02); c.quadraticCurveTo(0.18, -1.08, 0.08, -0.99); c.quadraticCurveTo(0, -1.07, -0.13, -1.02); c.fill();
@@ -347,7 +382,7 @@ export class Maler {
     // Arm
     const arm = z.jubel || (!f.boden && f.vy < 0) ? -1.05 : -0.42 - Math.abs(schwung) * 0.08;
     c.strokeStyle = TINTE; c.lineWidth = 0.23; c.beginPath(); c.moveTo(-0.1, -0.56); c.lineTo(-0.2 + schwung * 0.22, arm + 0.1); c.stroke();
-    c.strokeStyle = '#f0b010'; c.lineWidth = 0.13; c.stroke();
+    c.strokeStyle = aermel; c.lineWidth = 0.13; c.stroke();
     c.restore();
   }
 

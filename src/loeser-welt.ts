@@ -73,6 +73,32 @@ export function loeseWelt(roh: string): number {
     return /zusammen/.test(t) ? (a + b <= MAX ? a + b : weg('Zahlenraum')) : suche((x) => b + x === a);
   }
   if ((m = t.match(/verkauft (\d+) .+? zu je (\d+) Münzen\. Für den Stand zahlt sie (\d+) Münzen/))) { const e = vielfach(N(m[1]), N(m[2])), g = N(m[3]); return suche((x) => x + g === e); }
+  if ((m = t.match(/Zaun (zweifach|dreifach) gespannt\. Der Platz ist (\d+) m lang\. Insgesamt wurden (\d+) m Zaun verwendet\. Wie breit ist der Platz\?$/))) {
+    const n = m[1] === 'zweifach' ? 2 : 3, l = N(m[2]), alles = N(m[3]);
+    // n Runden um den Platz, jede Runde: lang, breit, lang, breit
+    return suche((x) => { let s = 0; for (let i = 0; i < n; i++) s += l + x + l + x; return s === alles; });
+  }
+  // Laden: Was bleibt, plus alles, was heute zu zahlen ist, ergibt wieder das Guthaben
+  if (/Wie viele Tropfen bleiben dir\?$/.test(t)) {
+    const haben = N((t.match(/Du hast (\d+) Tropfen\./) ?? weg('Guthaben fehlt'))[1]);
+    const preise = [...t.matchAll(/kostet (\d+) Tropfen\./g)].map((x) => N(x[1])), billiger = [...t.matchAll(/um (\d+) Tropfen billiger\./g)].map((x) => N(x[1]));
+    if (!preise.length || billiger.length > preise.length) weg('Preise unklar');
+    let zahlen = 0;
+    for (const p of preise) zahlen += p;
+    for (const r of billiger) zahlen -= r;
+    if (zahlen <= 0) weg('Preis nicht positiv');
+    return suche((x) => x + zahlen === haben);
+  }
+  // Runden: nächstes Vielfaches, bei gleichem Abstand das größere
+  const gerundet = (n: number, u: number) => { let best = 0; for (let v = 0; v <= MAX; v += u) if (Math.abs(v - n) <= Math.abs(best - n)) best = v; return best; };
+  const STUFE: Record<string, number> = { Zehner: 10, Hunderter: 100, Tausender: 1000, Zehntausender: 10000 };
+  if ((m = t.match(/^Runde (\d+) auf Zehntausender\.$/))) return gerundet(N(m[1]), 10000);
+  if ((m = t.match(/^Welches ist die (kleinste|größte) Zahl, die auf (Zehner|Hunderter|Tausender) gerundet (\d+) ergibt\?$/))) {
+    const u = STUFE[m[2]], ziel = N(m[3]), alle: number[] = [];
+    for (let x = 0; x <= MAX; x++) if (gerundet(x, u) === ziel) alle.push(x);
+    if (!alle.length) weg('Keine Zahl rundet dorthin');
+    return m[1] === 'kleinste' ? alle[0] : alle[alle.length - 1];
+  }
   // Wolkenwelt
   if ((m = t.match(/^Schreibe als Zahl: (\S+)$/))) return zahlAusWort(m[1]);
   if (/^Welche Zahl ist das\?/.test(t)) {

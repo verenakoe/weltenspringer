@@ -1,6 +1,6 @@
 /** Eigene Sachaufgaben für Bauwelt und Marktwelt. Jede wird vor dem Anzeigen vom Löser in loeser-welt.ts nachgerechnet. */
 import { f, zahlwortTeile } from './kern/core/format';
-import { division, multiplikation } from './kern/core/schriftlich';
+import { division, multiplikation, subtraktion } from './kern/core/schriftlich';
 import type { Aufgabe, Block } from './kern/core/typen';
 import { Zufall } from './kern/core/zufall';
 
@@ -16,7 +16,7 @@ const zahl = (wert: number, einheit: string): Pick<Aufgabe, 'eingabe' | 'antwort
 /* ---------- Bauwelt: Umfang und Umkehraufgaben ---------- */
 
 function seiten(z: Zufall): [number, number] {
-  const l = z.zahl(14, 68);
+  const l = z.zahl(86, 480);
   return [l, z.zahl(Math.ceil(l * 0.4), l - 3)];
 }
 const umfangSchritte = (l: number, b: number, e: string): Block[] => [
@@ -34,7 +34,7 @@ export const umfangRechteck: Gen = (z) => {
 };
 
 export const umfangQuadrat: Gen = (z) => {
-  const s = z.zahl(13, 96);
+  const s = z.zahl(113, 960);
   return {
     text: [`Der quadratische ${z.aus(['Lagerplatz', 'Sandplatz', 'Kranplatz'])} hat eine Seitenlänge von ${s} m. Rundherum wird ein Absperrband gespannt.`, 'Wie viele Meter Band werden gebraucht?'],
     skizze: { oben: `${s} m`, seite: `${s} m` }, ...zahl(4 * s, 'm'),
@@ -44,7 +44,7 @@ export const umfangQuadrat: Gen = (z) => {
 
 export const umkehr: Gen = (z) => {
   if (z.ja(0.3)) {
-    const s = z.zahl(13, 96), u = 4 * s;
+    const s = z.zahl(113, 960), u = 4 * s;
     return {
       text: [`Ein quadratischer Bauplatz hat einen Umfang von ${f(u)} m.`, 'Wie lang ist eine Seite?'],
       skizze: { oben: '?', seite: '?' }, ...zahl(s, 'm'),
@@ -72,6 +72,17 @@ export const umkehrGemischt: Gen = (z) => {
   };
 };
 
+/** Umkehraufgabe mit mehrfach gespanntem Zaun, wie im Schulbuch. */
+export const umkehrMehrfach: Gen = (z) => {
+  const [l, b] = seiten(z), [n, wort] = z.aus<[number, string]>([[2, 'zweifach'], [3, 'dreifach']]), u = 2 * (l + b), alles = n * u;
+  return {
+    text: [`Um einen rechteckigen Bauplatz ist ein Zaun ${wort} gespannt. Der Platz ist ${l} m lang. Insgesamt wurden ${f(alles)} m Zaun verwendet.`, 'Wie breit ist der Platz?'],
+    skizze: { oben: `${l} m`, seite: '?' }, ...zahl(b, 'm'),
+    loesung: [text('Zuerst der Umfang, also einmal rundherum:'), rechnung(`${f(alles)} : ${n}`, u, 'm', 'u:'), rechnung(`2 · ${l}`, 2 * l, 'm'), rechnung(`${f(u)} − ${f(2 * l)}`, u - 2 * l, 'm'),
+      rechnung(`${f(u - 2 * l)} : 2`, b, 'm', 'b:'), text(`Antwort: Der Platz ist ${b} m breit.`)],
+  };
+};
+
 export const umfangZusatz: Gen = (z) => {
   const [l, b] = seiten(z), u = 2 * (l + b);
   const kopf = `${z.aus(ORTE)} ist ${l} m lang und ${b} m breit.`, angabe = text(`Angabe: l = ${l} m, b = ${b} m`), skizze = { oben: `${l} m`, seite: `${b} m` };
@@ -90,7 +101,7 @@ export const umfangZusatz: Gen = (z) => {
       loesung: [angabe, text('Gebraucht werden eine Länge und zwei Breiten.'), rechnung(`2 · ${b}`, 2 * b, 'm'), rechnung(`${l} + ${f(2 * b)}`, erg, 'm'), text(`Antwort: Es werden ${f(erg)} m Zaun gebraucht.`)],
     };
   }
-  const p = z.zahl(3, 9);
+  const p = z.zahl(3, Math.min(9, Math.floor(10000 / u)));
   return {
     text: [`${kopf} Rundherum kommt ein Bauzaun. 1 m Zaun kostet ${p} Münzen.`, 'Wie viele Münzen kostet der ganze Zaun?'], skizze, ...zahl(u * p, 'Münzen'),
     loesung: [angabe, ...umfangSchritte(l, b, 'm'), rechnung(`${f(u)} · ${p}`, u * p, 'Münzen'), text(`Antwort: Der Zaun kostet ${f(u * p)} Münzen.`)],
@@ -242,4 +253,41 @@ export const nachbar: Gen = (z) => {
       loesung: [text('Vergleiche zuerst die Tausender, dann die Hunderter, dann die Zehner.'), text(sortiert.map(f).join(' < ')), text(`Die ${gross ? 'größte' : 'kleinste'} Zahl ist ${f(erg)}.`)],
     };
   }
+};
+
+/** Runden auf Zehntausender: Im Zahlenraum bis 10 000 bleibt nur 0 oder 10 000. */
+export const rundenZehntausender: Gen = (z) => {
+  const n = z.zahl(1012, 9890), stelle = Math.floor(n / 1000), wert = stelle >= 5 ? 10000 : 0;
+  return {
+    text: [`Runde ${f(n)} auf Zehntausender.`], ...ohne(wert),
+    loesung: [text(`Schau auf die Tausenderstelle: Dort steht ${stelle}. ${stelle >= 5 ? 'Ab 5 wird aufgerundet.' : 'Bis 4 wird abgerundet.'}`), text(`${f(n)} ≈ ${f(wert)}`)],
+  };
+};
+
+/** Runden umgekehrt: die kleinste oder größte Zahl, die gerundet eine bestimmte Zahl ergibt. */
+export const rundenGrenze: Gen = (z) => {
+  const [, u, stufe] = z.aus(STELLEN.slice(0, 3)), klein = z.ja(0.5);
+  const ziel = z.zahl(Math.ceil(1000 / u), Math.floor(9000 / u)) * u, wert = klein ? ziel - u / 2 : ziel + u / 2 - 1;
+  return {
+    text: [`Welches ist die ${klein ? 'kleinste' : 'größte'} Zahl, die auf ${stufe} gerundet ${f(ziel)} ergibt?`], ...ohne(wert),
+    loesung: [text(klein ? `Aufgerundet wird ab der Hälfte, also ab ${f(u / 2)} unter ${f(ziel)}.` : `Abgerundet wird bis knapp unter die Hälfte, also bis ${f(u / 2 - 1)} über ${f(ziel)}.`),
+      rechnung(klein ? `${f(ziel)} − ${f(u / 2)}` : `${f(ziel)} + ${f(u / 2 - 1)}`, wert), text(`Probe: ${f(wert)} ≈ ${f(ziel)}, aber ${f(klein ? wert - 1 : wert + 1)} ≈ ${f(klein ? ziel - u : ziel + u)}.`)],
+  };
+};
+
+/* ---------- Laden: Wer kauft, rechnet ---------- */
+
+export interface Posten { name: string; preis: number; rabatt: number }
+/** Beim Kauf rechnet er selbst aus, wie viele Tropfen bleiben: ein oder zwei Dinge, eines davon vielleicht im Angebot. */
+export const kaufRechnung = (haben: number, posten: Posten[]): Roh => {
+  const heute = posten.map((p) => p.preis - p.rabatt), summe = heute.reduce((a, b) => a + b, 0);
+  return {
+    text: [posten.map((p) => `${p.name} kostet ${f(p.preis)} Tropfen.` + (p.rabatt ? ` Heute ist das um ${f(p.rabatt)} Tropfen billiger.` : '')).join(' '), `Du hast ${f(haben)} Tropfen.`, 'Wie viele Tropfen bleiben dir?'],
+    ...zahl(haben - summe, 'Tropfen'),
+    loesung: [
+      ...posten.filter((p) => p.rabatt).map((p) => rechnung(`${f(p.preis)} − ${f(p.rabatt)}`, p.preis - p.rabatt, 'Tropfen', 'Preis heute:')),
+      ...(posten.length > 1 ? [rechnung(heute.map(f).join(' + '), summe, 'Tropfen', 'Zusammen:')] : []),
+      rechnung(`${f(haben)} − ${f(summe)}`, haben - summe, 'Tropfen'), { art: 'raster', raster: subtraktion(haben, summe) },
+    ],
+  };
 };
