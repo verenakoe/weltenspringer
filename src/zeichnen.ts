@@ -1,4 +1,5 @@
 /** Zeichnet die Höhle auf die Leinwand. Alle Koordinaten in Kästchen. */
+import { bildB, bildH } from './lage';
 import { BODEN, BONUS, BONUS_AB, GEHEIM, HOEHE, RAUM_BREITE, TASTEN, TASTE_Y, TUER_OBEN, abschnittBei, type Level, type WeltId } from './level';
 import { lage, type Figur } from './physik';
 
@@ -90,7 +91,7 @@ export class Maler {
   constructor(readonly leinwand: HTMLCanvasElement) { this.c = leinwand.getContext('2d')!; }
 
   passeAn() {
-    const w = innerWidth, h = innerHeight, d = Math.min(2, devicePixelRatio || 1);
+    const w = bildB(), h = bildH(), d = Math.min(2, devicePixelRatio || 1);
     this.leinwand.width = Math.round(w * d); this.leinwand.height = Math.round(h * d);
     // Ein Rechenraum muss immer ganz ins Bild passen
     this.s = Math.min(h / HOEHE, w / (RAUM_BREITE - 1));
@@ -100,7 +101,7 @@ export class Maler {
   get oben() { return HOEHE - this.hoehe; }
 
   zeichne(z: Szene, kx: number) {
-    const { c } = this, d = this.leinwand.width / innerWidth;
+    const { c } = this, d = this.leinwand.width / bildB();
     const links = kx - this.breite / 2;
     c.setTransform(this.s * d, 0, 0, this.s * d, -links * this.s * d, -this.oben * this.s * d);
     const x0 = Math.floor(links) - 1, x1 = Math.ceil(links + this.breite) + 1;

@@ -1,3 +1,4 @@
+import { ort, setzeLage } from './lage';
 import '@fontsource/andika/latin-400.css';
 import '@fontsource/andika/latin-700.css';
 import '@fontsource/grandstander/latin-700.css';
@@ -453,25 +454,28 @@ function bildlauf(jetzt: number) {
 
 const zeiger = new Map<number, 'pad' | 'sprung'>();
 function padRichtung(ev: PointerEvent) {
-  const r = pad.getBoundingClientRect(), rechts = ev.clientX > r.left + r.width / 2;
+  const rechts = ort(ev).x > pad.offsetLeft + pad.offsetWidth / 2;
   st.links = !rechts; st.rechts = rechts;
   pad.dataset.an = rechts ? 'r' : 'l';
 }
 function runter(ev: PointerEvent) {
   if (pause) return;
   ev.preventDefault();
-  const r = pad.getBoundingClientRect();
+  const o = ort(ev);
   // Ein Tipp auf einen Block oder eine Wolke zählt wie ein Sprung dagegen
   if (raum >= 0 && geloest[raum] === null) {
-    const wx = kamera - maler.breite / 2 + ev.clientX / maler.s, wy = maler.oben + ev.clientY / maler.s;
+    const wx = kamera - maler.breite / 2 + o.x / maler.s, wy = maler.oben + o.y / maler.s;
     const bl = bloecke(raum), wolken = !!rechnung(raum).wolken;
-    if (wy > TASTE_Y - (wolken ? 1.7 : 0.25) && wy < TASTE_Y + 1.25) {
-      const n = bl.x.findIndex((x) => wx >= x - 0.02 && wx <= x + bl.b + 0.02);
+    // Am Handy sind die Blöcke klein: Die Lücke dazwischen zählt zum näheren Block
+    const rand = Math.min(0.5, 14 / maler.s);
+    if (wy > TASTE_Y - (wolken ? 1.7 : rand) && wy < TASTE_Y + 1 + rand) {
+      const luft = bl.x.length > 1 ? (bl.x[1] - bl.x[0] - bl.b) / 2 : 0.02;
+      const n = bl.x.findIndex((x) => wx >= x - luft && wx <= x + bl.b + luft);
       if (n >= 0) return taste(n);
     }
   }
   // Großzügige Zone links unten, alles andere springt
-  if (ev.clientX < r.right + 24 && ev.clientY > r.top - 40) { zeiger.set(ev.pointerId, 'pad'); padRichtung(ev); return; }
+  if (o.x < pad.offsetLeft + pad.offsetWidth + 24 && o.y > pad.offsetTop - 40) { zeiger.set(ev.pointerId, 'pad'); padRichtung(ev); return; }
   zeiger.set(ev.pointerId, 'sprung'); st.sprung = true; st.sprungNeu = true; sprungKnopf.dataset.an = '1';
 }
 function ziehe(ev: PointerEvent) { if (zeiger.get(ev.pointerId) === 'pad') padRichtung(ev); }
@@ -505,8 +509,9 @@ addEventListener('keyup', (e) => { const k = TASTATUR[e.key]; if (k) st[k] = fal
 addEventListener('blur', () => { st.links = st.rechts = st.sprung = false; zeiger.clear(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) { sichere(); st.links = st.rechts = st.sprung = false; } });
 addEventListener('pagehide', sichere);
-const passeAn = () => { maler.passeAn(); kamera = zielKamera(); maleHeft(); };
+const passeAn = () => { setzeLage(); maler.passeAn(); kamera = zielKamera(); maleHeft(); };
 addEventListener('resize', passeAn);
+matchMedia('(orientation: portrait)').addEventListener('change', passeAn);
 
 passeAn(); maleAnzeige(); zeigeKarte();
 void Promise.all([document.fonts.load('700 40px Andika'), document.fonts.load('800 40px Grandstander')]).catch(() => undefined);
